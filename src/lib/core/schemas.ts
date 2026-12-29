@@ -53,22 +53,58 @@ export const FiredSchema = z.strictObject({
 });
 export type Fired = z.infer<typeof FiredSchema>;
 
+export const DECISIONS = ['approve', 'block', 'skip'] as const;
+export type Decision = (typeof DECISIONS)[number];
+
+export const STATUSES = ['pending', 'approved', 'blocked', 'skipped'] as const;
+
 export const QueueItemSchema = z.strictObject({
 	id: z.string(),
 	type: z.enum(EVENT_TYPES),
 	fields: FieldsSchema,
 	score: z.int(),
-	fired: z.array(FiredSchema)
+	fired: z.array(FiredSchema),
+	status: z.enum(STATUSES)
 });
 export type QueueItem = z.infer<typeof QueueItemSchema>;
 
-export const RequestSchema = z.discriminatedUnion('op', [z.strictObject({ op: z.literal('queue') })]);
+// Every operation the service has. There is none that edits or removes a log entry.
+export const OPS = ['queue', 'decide', 'log'] as const;
+
+export const RequestSchema = z.discriminatedUnion('op', [
+	z.strictObject({ op: z.literal(OPS[0]) }),
+	z.strictObject({
+		op: z.literal(OPS[1]),
+		eventId: z.string(),
+		decision: z.enum(DECISIONS),
+		reason: z.string().max(200).optional()
+	}),
+	z.strictObject({ op: z.literal(OPS[2]) })
+]);
+export type Request = z.infer<typeof RequestSchema>;
+
+export const LogEntrySchema = z.strictObject({
+	seq: z.int().positive(),
+	eventId: z.string(),
+	decision: z.enum(DECISIONS),
+	reason: z.string()
+});
+export type LogEntry = z.infer<typeof LogEntrySchema>;
 
 export const ErrorSchema = z.strictObject({
-	code: z.enum(['invalid_request', 'internal']),
+	code: z.enum(['invalid_request', 'unknown_event', 'already_decided', 'reason_required', 'internal']),
 	message: z.string()
 });
 export type ServiceError = z.infer<typeof ErrorSchema>;
+
+export const DecideResponseSchema = z.strictObject({ ok: z.literal(true), entry: LogEntrySchema });
+export type DecideResponse = z.infer<typeof DecideResponseSchema>;
+
+export const LogResponseSchema = z.strictObject({
+	ok: z.literal(true),
+	entries: z.array(LogEntrySchema)
+});
+export type LogResponse = z.infer<typeof LogResponseSchema>;
 
 export const QueueResponseSchema = z.strictObject({
 	ok: z.literal(true),
