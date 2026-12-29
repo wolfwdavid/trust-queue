@@ -351,3 +351,146 @@ test('the queue page shows no label after the rules page was visited', async ({ 
 	await page.locator('section[data-ready]').waitFor();
 	await expect(page.locator('main')).not.toHaveText(/abusive|legitimate|precision|recall/i);
 });
+
+const CHOSEN = 'At the chosen threshold';
+
+// What the slider's table shows for one sweep entry.
+function chosenRows(file: Results, entry: Results['sweep'][number]): string[][] {
+	return [
+		['Flagged', `${entry.precision.of} of ${file.totals.events}`],
+		['Precision', ratioText(entry.precision)],
+		['Recall', ratioText(entry.recall)],
+		['False positives', ratioText(entry.falsePositives)]
+	];
+}
+
+function slider(page: Page) {
+	return page.getByRole('slider', { name: 'Flag threshold' });
+}
+
+test('the slider starts at the default, marked as the default', async ({ page }) => {
+	const file = committed();
+	await readyRules(page);
+	await expect(page.getByRole('heading', { level: 2, name: 'Move the threshold' })).toBeVisible();
+	await expect(slider(page)).toHaveValue(String(file.threshold));
+	const line = page.locator('#threshold-value');
+	await expect(line).toHaveText(`Threshold ${file.threshold} (default)`);
+	await expect(slider(page)).toHaveAttribute('aria-valuetext', `Threshold ${file.threshold} (default)`);
+	await expect(page.getByRole('table', { name: CHOSEN }).locator('thead th')).toHaveText([
+		'Metric',
+		'Result'
+	]);
+	expect(await rows(page, CHOSEN)).toEqual([
+		['Flagged', `${file.totals.flagged} of ${file.totals.events}`],
+		['Precision', ratioText(file.overall.precision)],
+		['Recall', ratioText(file.overall.recall)],
+		['False positives', ratioText(file.overall.falsePositives)]
+	]);
+});
+
+test('the slider moves from the keyboard', async ({ page }) => {
+	const file = committed();
+	const at = file.sweep.findIndex((entry) => entry.threshold === file.threshold);
+	const next = file.sweep[at + 1];
+	const first = file.sweep[0];
+	const last = file.sweep[file.sweep.length - 1];
+	await readyRules(page);
+	await slider(page).focus();
+
+	await page.keyboard.press('ArrowRight');
+	await expect(slider(page)).toHaveValue(String(next.threshold));
+	const text = `Threshold ${next.threshold}. The default is ${file.threshold}.`;
+	await expect(page.locator('#threshold-value')).toHaveText(text);
+	await expect(slider(page)).toHaveAttribute('aria-valuetext', text);
+	await expect.poll(() => rows(page, CHOSEN)).toEqual(chosenRows(file, next));
+
+	// No event can fire all eight rules: three of them read a field only one event type has.
+	await page.keyboard.press('End');
+	await expect(slider(page)).toHaveValue(String(last.threshold));
+	await expect.poll(() => rows(page, CHOSEN)).toEqual(chosenRows(file, last));
+	expect((await rows(page, CHOSEN))[1]).toEqual(['Precision', 'not defined (0 of 0)']);
+
+	await page.keyboard.press('Home');
+	await expect(slider(page)).toHaveValue('0');
+	expect(first.threshold).toBe(0);
+	await expect.poll(() => rows(page, CHOSEN)).toEqual(chosenRows(file, first));
+	const atZero = await rows(page, CHOSEN);
+	expect(atZero[0]).toEqual(['Flagged', `${file.totals.events} of ${file.totals.events}`]);
+	expect(atZero[2]).toEqual(['Recall', ratioText(first.recall)]);
+});
+
+test('the slider moves with the pointer', async ({ page }) => {
+	const file = committed();
+	const middle = Math.floor(file.sweep.length / 2);
+	const entry =
+		file.sweep[middle].threshold === file.threshold ? file.sweep[middle + 1] : file.sweep[middle];
+	await readyRules(page);
+	await slider(page).fill(String(entry.threshold));
+	await expect(page.locator('#threshold-value')).toHaveText(
+		`Threshold ${entry.threshold}. The default is ${file.threshold}.`
+	);
+	await expect.poll(() => rows(page, CHOSEN)).toEqual(chosenRows(file, entry));
+	await page.getByRole('button', { name: `Reset to default (${file.threshold})`, exact: true }).click();
+	await expect(slider(page)).toHaveValue(String(file.threshold));
+	await expect(page.locator('#threshold-value')).toHaveText(/\(default\)$/);
+});
+
+test('the slider does not change the published numbers or the queue', async ({ page }) => {
+	const file = committed();
+	const last = file.sweep[file.sweep.length - 1];
+	const overall = `Queue at the default threshold of ${file.threshold}`;
+	await readyRules(page);
+	const before = [await rows(page, overall), await rows(page, 'Each rule on its own')];
+	expect(before[0]).toHaveLength(3);
+	expect(before[1]).toHaveLength(file.rules.length);
+	await slider(page).focus();
+	await page.keyboard.press('End');
+	await expect.poll(() => rows(page, CHOSEN)).toEqual(chosenRows(file, last));
+	expect([await rows(page, overall), await rows(page, 'Each rule on its own')]).toEqual(before);
+	await page.getByRole('link', { name: 'Review queue' }).click();
+	await expect(page.locator('h1')).toHaveText('Review queue');
+	await page.locator('section[data-ready]').waitFor();
+	const queue = await rows(page, 'Flagged events');
+	expect(queue).toHaveLength(file.totals.flagged);
+	for (const row of queue) expect(integer(row[2])).toBeGreaterThanOrEqual(file.threshold);
+});
+
+test('the missed and flagged-in-error lists equal the committed results file', async ({ page }) => {
+	const file = committed();
+	await readyRules(page);
+	await expect(
+		page.getByRole('heading', { level: 2, name: 'What the rules get wrong at the default threshold' })
+	).toBeVisible();
+	for (const [title, list] of [
+		['Abusive events the rules missed', file.missed],
+		['Legitimate events the rules flagged', file.falseAlarms]
+	] as const) {
+		const caption = `${title} (${list.length})`;
+		await expect(page.getByRole('table', { name: caption }).locator('thead th')).toHaveText([
+			'Event',
+			'Type',
+			'Score'
+		]);
+		expect(await rows(page, caption)).toEqual(
+			list.length === 0
+				? [['None.']]
+				: list.map((entry) => [entry.id, entry.type, String(entry.score)])
+		);
+	}
+	for (const entry of file.missed) expect(entry.score).toBeLessThan(file.threshold);
+	for (const entry of file.falseAlarms) expect(entry.score).toBeGreaterThanOrEqual(file.threshold);
+});
+
+test('one status region on the rules page', async ({ page }) => {
+	await readyRules(page);
+	const status = page.getByRole('status');
+	await expect(status).toHaveCount(1);
+	await slider(page).focus();
+	for (const key of ['ArrowRight', 'End', 'Home', 'ArrowLeft']) {
+		await page.keyboard.press(key);
+		await expect(status).toHaveText('');
+	}
+	await expect(page.locator('#threshold-value')).not.toHaveText(/\(default\)$/);
+	await expect(status).toHaveCount(1);
+	await expect(status).toHaveText('');
+});
