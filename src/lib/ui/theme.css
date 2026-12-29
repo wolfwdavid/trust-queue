@@ -1,0 +1,71 @@
+/* Every colour of the project is one of these seven tokens. theme.test.ts computes their contrast. */
+:root {
+	color-scheme: light dark;
+	font-family: system-ui, sans-serif;
+	--bg: #ffffff;
+	--surface: #f2f2f2;
+	--text: #1a1a1a;
+	--link: #0b57d0;
+	--visited: #6b2fa0;
+	--border: #6b6b6b;
+	--focus: #0b57d0;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--bg: #121212;
+		--surface: #242424;
+		--text: #f2f2f2;
+		--link: #8ab4f8;
+		--visited: #c9a7f5;
+		--border: #8f8f8f;
+		--focus: #8ab4f8;
+	}
+}
+
+body {
+	background: var(--bg);
+	color: var(--text);
+}
+
+a {
+	color: var(--link);
+}
+
+a:visited {
+	color: var(--visited);
+}
+
+button,
+input,
+select {
+	background: var(--surface);
+	color: var(--text);
+	border: 1px solid var(--border);
+	font: inherit;
+	min-height: 24px;
+	/* A full-width field must not push the page sideways at 320 pixels. */
+	box-sizing: border-box;
+	max-width: 100%;
+}
+
+input[type='checkbox'] {
+	width: 1.5rem;
+	height: 1.5rem;
+	accent-color: var(--link);
+}
+
+/* Targets at least 24 pixels tall. */
+summary,
+nav a {
+	padding-block: 0.25rem;
+}
+
+nav a {
+	display: inline-block;
+}
+
+:focus-visible {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+}

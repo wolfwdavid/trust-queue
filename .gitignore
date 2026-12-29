@@ -1,0 +1,16 @@
+node_modules/
+build/
+.svelte-kit/
+test-results/
+playwright-report/
+.env
+.env.*
+.planning/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*

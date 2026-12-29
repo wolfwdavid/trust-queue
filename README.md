@@ -1,0 +1,28 @@
+# trust-queue
+
+A review queue for flagged account activity that runs in the browser. A typed rules engine will score invented sign-ups, payments and messages and list the suspicious ones for review. Today the site is an empty shell: one page, deployed through the same checks every later change will pass. All data is invented.
+
+Live: https://wolfwdavid.github.io/trust-queue/
+
+## Run it
+
+Needs Node 24 and pnpm.
+
+```bash
+pnpm install
+pnpm dev
+pnpm lint
+pnpm check
+pnpm test
+pnpm test:e2e   # set E2E_PORT if port 4173 is taken
+```
+
+`pnpm test` runs the unit tests. `pnpm test:e2e` builds the site with the production base path and runs the browser test against a preview of that build, in Chromium. The first time, install the browser with `pnpm exec playwright install chromium`.
+
+## Build
+
+A hand-run base-path build in Git Bash on Windows: `MSYS_NO_PATHCONV=1 BASE_PATH=/trust-queue pnpm build`
+
+## License
+
+MIT. See `LICENSE`.
