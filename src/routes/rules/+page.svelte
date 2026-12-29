@@ -7,6 +7,27 @@
 	const response = service.request({ op: 'metrics' });
 	const results = response.ok ? response.results : undefined;
 
+	// The slider only picks one of the entries already measured: it asks the service for nothing.
+	const sweep = results?.sweep ?? [];
+	const first = sweep[0]?.threshold ?? 0;
+	const last = sweep[sweep.length - 1]?.threshold ?? 0;
+	const step = (sweep[1]?.threshold ?? first + 1) - first;
+	const standard = results?.threshold ?? 0;
+	let chosen = $state(standard);
+	const entry = $derived(sweep.find((candidate) => candidate.threshold === chosen));
+	const chosenText = $derived(
+		chosen === standard
+			? `Threshold ${chosen} (default)`
+			: `Threshold ${chosen}. The default is ${standard}.`
+	);
+
+	const wrong = results
+		? [
+				{ title: 'Abusive events the rules missed', list: results.missed },
+				{ title: 'Legitimate events the rules flagged', list: results.falseAlarms }
+			]
+		: [];
+
 	let section: HTMLElement | undefined = $state();
 
 	// Marks the page once it is live, so a test does not act on it before hydration.
@@ -117,6 +138,94 @@
 				whose denominator is zero reads "not defined".
 			</p>
 		</details>
+
+		<h2>Move the threshold</h2>
+		<p>
+			<label for="threshold">Flag threshold</label>
+			<input
+				id="threshold"
+				type="range"
+				min={first}
+				max={last}
+				{step}
+				bind:value={chosen}
+				aria-valuetext={chosenText}
+			/>
+			<button type="button" onclick={() => (chosen = standard)}>Reset to default ({standard})</button>
+		</p>
+		<p id="threshold-value">{chosenText}</p>
+
+		{#if entry}
+			<div class="scroll">
+				<table>
+					<caption>At the chosen threshold</caption>
+					<thead>
+						<tr>
+							<th scope="col">Metric</th>
+							<th scope="col">Result</th>
+						</tr>
+					</thead>
+					<tbody>
+						<tr>
+							<th scope="row">Flagged</th>
+							<td>{entry.precision.of} of {results.totals.events}</td>
+						</tr>
+						<tr>
+							<th scope="row">Precision</th>
+							<td>{ratioText(entry.precision)}</td>
+						</tr>
+						<tr>
+							<th scope="row">Recall</th>
+							<td>{ratioText(entry.recall)}</td>
+						</tr>
+						<tr>
+							<th scope="row">False positives</th>
+							<td>{ratioText(entry.falsePositives)}</td>
+						</tr>
+					</tbody>
+				</table>
+			</div>
+		{/if}
+		<p>
+			Moving the slider changes only this table. The queue and the numbers above always use the
+			default threshold.
+		</p>
+
+		<h2>What the rules get wrong at the default threshold</h2>
+		<p>
+			The generator makes some abusive events look clean and some legitimate events look suspicious,
+			and the values on the two sides overlap around every rule's cut-off. No set of cut-offs
+			separates them fully, so some abusive events score too low to be flagged and some legitimate
+			events are flagged.
+		</p>
+
+		{#each wrong as { title, list } (title)}
+			<div class="scroll">
+				<table>
+					<caption>{title} ({list.length})</caption>
+					<thead>
+						<tr>
+							<th scope="col">Event</th>
+							<th scope="col">Type</th>
+							<th scope="col">Score</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each list as item (item.id)}
+							<tr>
+								<th scope="row">{item.id}</th>
+								<td>{item.type}</td>
+								<td>{item.score}</td>
+							</tr>
+						{:else}
+							<tr>
+								<td colspan="3">None.</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/each}
 	</section>
 {/if}
 
