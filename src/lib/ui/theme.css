@@ -55,6 +55,10 @@ input[type='checkbox'] {
 	accent-color: var(--link);
 }
 
+input[type='range'] {
+	accent-color: var(--link);
+}
+
 /* Targets at least 24 pixels tall. */
 summary,
 nav a {
@@ -68,4 +72,37 @@ nav a {
 :focus-visible {
 	outline: 3px solid var(--focus);
 	outline-offset: 2px;
+}
+
+/* A wide table scrolls inside its own box, not the page. */
+.scroll {
+	overflow-x: auto;
+	margin-block: 1rem;
+}
+
+table {
+	border-collapse: collapse;
+}
+
+caption {
+	text-align: start;
+	font-weight: bold;
+	padding-block: 0.25rem;
+}
+
+th,
+td {
+	border: 1px solid var(--border);
+	padding: 0.25rem 0.5rem;
+	text-align: start;
+}
+
+td {
+	font-variant-numeric: tabular-nums;
+}
+
+thead th,
+tfoot th,
+tfoot td {
+	background: var(--surface);
 }

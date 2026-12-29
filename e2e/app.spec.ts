@@ -263,15 +263,16 @@ test('both pages link to each other', async ({ page }) => {
 	const links = page.getByRole('navigation', { name: 'Pages' }).getByRole('link');
 	await expect(links).toHaveText(['Review queue', 'Rule performance']);
 	await links.nth(1).click();
+	// The heading first: the queue page carries the same marker, so the marker alone proves nothing.
+	await expect(page.locator('h1')).toHaveText('Rule performance');
 	await page.locator('section[data-ready]').waitFor();
 	expect(new URL(page.url()).pathname).toBe('/trust-queue/rules');
-	await expect(page.locator('h1')).toHaveText('Rule performance');
 	await expect(page).toHaveTitle('Rule performance - trust-queue');
 	await expect(page.getByText('All data on this page is invented.')).toBeVisible();
 	await links.nth(0).click();
+	await expect(page.locator('h1')).toHaveText('Review queue');
 	await page.locator('section[data-ready]').waitFor();
 	expect(new URL(page.url()).pathname).toBe('/trust-queue/');
-	await expect(page.locator('h1')).toHaveText('Review queue');
 });
 
 test('overall numbers equal the committed results file', async ({ page }) => {
@@ -315,12 +316,15 @@ test('per-rule numbers equal the committed results file', async ({ page }) => {
 test('definitions are one click away', async ({ page }) => {
 	await readyRules(page);
 	const details = page.locator('details');
-	const precision = details.getByText(/how many are abusive/);
+	// Plain strings: the match ignores line breaks in the page source.
+	const precision = details.getByText('how many are abusive');
+	// It is in the page, closed: hidden must not pass because the text is missing.
+	await expect(precision).toHaveCount(1);
 	await expect(precision).toBeHidden();
 	await details.locator('summary').filter({ hasText: 'What these numbers mean' }).click();
 	await expect(precision).toBeVisible();
-	await expect(details.getByText(/Of all abusive events in the set/)).toBeVisible();
-	await expect(details.getByText(/Legitimate events flagged/)).toBeVisible();
+	await expect(details.getByText('Of all abusive events in the set')).toBeVisible();
+	await expect(details.getByText('Legitimate events flagged')).toBeVisible();
 	await expect(details.locator('dt')).toHaveText(['Flagged', 'Precision', 'Recall', 'False positives']);
 });
 

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { createService, type Decision } from '#lib/core/service.ts';
+	import type { Decision } from '#lib/core/service.ts';
+	import { service } from '#lib/ui/session.ts';
 	import { announce } from '#lib/ui/status.svelte.ts';
 
-	const service = createService();
 	let queue = $state.raw(service.request({ op: 'queue' }));
 	let log = $state.raw(service.request({ op: 'log' }));
 	let reason = $state('');
@@ -222,39 +222,6 @@
 {/if}
 
 <style>
-	/* A wide table scrolls inside its own box, not the page. */
-	.scroll {
-		overflow-x: auto;
-		margin-block: 1rem;
-	}
-
-	table {
-		border-collapse: collapse;
-	}
-
-	caption {
-		text-align: start;
-		font-weight: bold;
-		padding-block: 0.25rem;
-	}
-
-	th,
-	td {
-		border: 1px solid var(--border);
-		padding: 0.25rem 0.5rem;
-		text-align: start;
-	}
-
-	td {
-		font-variant-numeric: tabular-nums;
-	}
-
-	thead th,
-	tfoot th,
-	tfoot td {
-		background: var(--surface);
-	}
-
 	dl div {
 		display: flex;
 		flex-wrap: wrap;
