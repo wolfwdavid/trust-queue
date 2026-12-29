@@ -69,7 +69,7 @@ export const QueueItemSchema = z.strictObject({
 export type QueueItem = z.infer<typeof QueueItemSchema>;
 
 // Every operation the service has. There is none that edits or removes a log entry.
-export const OPS = ['queue', 'decide', 'log'] as const;
+export const OPS = ['queue', 'decide', 'log', 'metrics'] as const;
 
 export const RequestSchema = z.discriminatedUnion('op', [
 	z.strictObject({ op: z.literal(OPS[0]) }),
@@ -79,7 +79,8 @@ export const RequestSchema = z.discriminatedUnion('op', [
 		decision: z.enum(DECISIONS),
 		reason: z.string().max(200).optional()
 	}),
-	z.strictObject({ op: z.literal(OPS[2]) })
+	z.strictObject({ op: z.literal(OPS[2]) }),
+	z.strictObject({ op: z.literal(OPS[3]) })
 ]);
 export type Request = z.infer<typeof RequestSchema>;
 
@@ -139,3 +140,6 @@ export const ResultsSchema = z.strictObject({
 	sweep: z.array(z.strictObject({ threshold: z.int(), ...metrics }))
 });
 export type Results = z.infer<typeof ResultsSchema>;
+
+export const MetricsResponseSchema = z.strictObject({ ok: z.literal(true), results: ResultsSchema });
+export type MetricsResponse = z.infer<typeof MetricsResponseSchema>;

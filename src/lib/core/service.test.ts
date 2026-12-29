@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { OPS, QueueResponseSchema } from './schemas.ts';
+import { measureFixed } from './metrics.ts';
+import { MetricsResponseSchema, OPS, QueueResponseSchema } from './schemas.ts';
 import { createService } from './service.ts';
 
 describe('queue request', () => {
@@ -186,7 +187,7 @@ describe('log', () => {
 	});
 
 	it('has no operation that edits or removes an entry', () => {
-		expect(OPS).toEqual(['queue', 'decide', 'log']);
+		expect(OPS).toEqual(['queue', 'decide', 'log', 'metrics']);
 		const { service, entries, ids } = fresh();
 		service.request({ op: 'decide', eventId: ids[0], decision: 'approve' });
 		const before = entries();
@@ -212,4 +213,51 @@ describe('invalid request', () => {
 			expect(response.error.message.length).toBeGreaterThan(0);
 		}
 	);
+});
+
+describe('metrics', () => {
+	function measured(service: ReturnType<typeof createService>) {
+		const response = service.request({ op: 'metrics' });
+		if (!response.ok) throw new Error(response.error.message);
+		return response;
+	}
+
+	it('returns the measurement of the fixed experiment', () => {
+		const response = measured(createService());
+		expect(response.results).toEqual(measureFixed());
+		expect(() => MetricsResponseSchema.parse(response)).not.toThrow();
+	});
+
+	it('hands out copies', () => {
+		const service = createService();
+		const first = measured(service).results;
+		first.missed.push({ id: 'e000', type: 'signup', score: 0 });
+		first.overall.precision.count += 1;
+		first.rules[0].recall.of = 0;
+		first.sweep.pop();
+		expect(measured(service).results).toEqual(measureFixed());
+	});
+
+	it('counts as flagged exactly the items of the queue', () => {
+		const { service, items } = fresh();
+		expect(measured(service).results.totals.flagged).toBe(items().length);
+	});
+
+	it('rejects an extra key', () => {
+		expect(code(createService().request({ op: 'metrics', extra: 1 }))).toBe('invalid_request');
+	});
+
+	it('leaves the queue, decide and log responses free of any class', () => {
+		const { service, ids } = fresh();
+		measured(service);
+		const responses = [
+			service.request({ op: 'queue' }),
+			service.request({ op: 'decide', eventId: ids[0], decision: 'approve' }),
+			service.request({ op: 'log' })
+		];
+		for (const response of responses) {
+			expect(response.ok).toBe(true);
+			expect(JSON.stringify(response)).not.toMatch(/abusive|legitimate|label/);
+		}
+	});
 });

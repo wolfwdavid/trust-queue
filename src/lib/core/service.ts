@@ -1,24 +1,30 @@
 import { FLAG_THRESHOLD, RULES_DATA } from '../data/rules.ts';
 import { parseRules, score } from './engine.ts';
 import { generate } from './generator.ts';
+import { measureFixed } from './metrics.ts';
 import {
 	DecideResponseSchema,
 	LogResponseSchema,
+	MetricsResponseSchema,
 	QueueResponseSchema,
 	RequestSchema,
 	type Decision,
 	type DecideResponse,
 	type LogEntry,
 	type LogResponse,
+	type MetricsResponse,
 	type QueueItem,
 	type QueueResponse,
+	type Ratio,
 	type Request,
+	type Results,
 	type ServiceError
 } from './schemas.ts';
 
-export type { Decision, LogEntry, QueueItem, QueueResponse, ServiceError };
+export type { Decision, LogEntry, QueueItem, QueueResponse, Ratio, Results, ServiceError };
 
 type Failure = { ok: false; error: ServiceError };
+type Response = QueueResponse | DecideResponse | LogResponse | MetricsResponse;
 
 function failure(code: ServiceError['code'], message: string): Failure {
 	return { ok: false, error: { code, message } };
@@ -33,6 +39,8 @@ export function createService() {
 	let items: QueueItem[] | undefined;
 	// Append-only: decide() pushes, nothing else writes. Responses carry copies.
 	const log: LogEntry[] = [];
+	// Measured once per service. The queue above never sees it.
+	let results: Results | undefined;
 
 	function flagged(): QueueItem[] {
 		if (items) return items;
@@ -69,8 +77,9 @@ export function createService() {
 	function request(input: Extract<Request, { op: 'queue' }>): QueueResponse | Failure;
 	function request(input: Extract<Request, { op: 'decide' }>): DecideResponse | Failure;
 	function request(input: Extract<Request, { op: 'log' }>): LogResponse | Failure;
-	function request(input: unknown): QueueResponse | DecideResponse | LogResponse | Failure;
-	function request(input: unknown): QueueResponse | DecideResponse | LogResponse | Failure {
+	function request(input: Extract<Request, { op: 'metrics' }>): MetricsResponse | Failure;
+	function request(input: unknown): Response | Failure;
+	function request(input: unknown): Response | Failure {
 		try {
 			const parsed = RequestSchema.safeParse(input);
 			if (!parsed.success) {
@@ -85,6 +94,9 @@ export function createService() {
 				response = DecideResponseSchema.safeParse(result);
 			} else if (parsed.data.op === 'log') {
 				response = LogResponseSchema.safeParse({ ok: true, entries: log });
+			} else if (parsed.data.op === 'metrics') {
+				results ??= measureFixed();
+				response = MetricsResponseSchema.safeParse({ ok: true, results });
 			} else {
 				response = QueueResponseSchema.safeParse({
 					ok: true,

@@ -3,6 +3,30 @@ import svelte from 'eslint-plugin-svelte';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+// A later config object replaces an earlier one's options for the same rule, so the core
+// selectors and import group are named here and repeated where a file gets more of them.
+const CORE_SYNTAX = [
+	{
+		selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+		message: 'Core has no clock: pass the date in.'
+	},
+	{
+		selector: "BinaryExpression[operator='**']",
+		message: 'The ** operator is engine-approximated; multiply instead.'
+	},
+	{
+		selector: 'CallExpression[callee.property.name=/^toLocale/]',
+		message: 'Locale functions differ between machines.'
+	}
+];
+
+const CORE_IMPORTS = {
+	group: ['svelte', 'svelte/*', '$app/*', '**/ui/**'],
+	message: 'Core is framework-free.'
+};
+
+const LABEL_MESSAGE = 'Only metrics.ts reads the hidden classes.';
+
 export default tseslint.config(
 	{
 		ignores: [
@@ -48,21 +72,7 @@ export default tseslint.config(
 				{ object: 'Math', property: 'pow' },
 				{ object: 'Date', property: 'now' }
 			],
-			'no-restricted-syntax': [
-				'error',
-				{
-					selector: "NewExpression[callee.name='Date'][arguments.length=0]",
-					message: 'Core has no clock: pass the date in.'
-				},
-				{
-					selector: "BinaryExpression[operator='**']",
-					message: 'The ** operator is engine-approximated; multiply instead.'
-				},
-				{
-					selector: 'CallExpression[callee.property.name=/^toLocale/]',
-					message: 'Locale functions differ between machines.'
-				}
-			]
+			'no-restricted-syntax': ['error', ...CORE_SYNTAX]
 		}
 	},
 	{
@@ -80,13 +90,32 @@ export default tseslint.config(
 		// Core is plain TypeScript: no framework and no UI code.
 		files: ['src/lib/core/**/*.ts'],
 		rules: {
+			'no-restricted-imports': ['error', { patterns: [CORE_IMPORTS] }]
+		}
+	},
+	{
+		// The rules and the queue never learn which events are abusive.
+		files: ['src/lib/core/engine.ts', 'src/lib/core/service.ts'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				...CORE_SYNTAX,
+				{ selector: "Identifier[name='labels']", message: LABEL_MESSAGE },
+				{ selector: "Identifier[name='Label']", message: LABEL_MESSAGE }
+			]
+		}
+	},
+	{
+		files: ['src/lib/core/engine.ts'],
+		rules: {
 			'no-restricted-imports': [
 				'error',
 				{
 					patterns: [
+						CORE_IMPORTS,
 						{
-							group: ['svelte', 'svelte/*', '$app/*', '**/ui/**'],
-							message: 'Core is framework-free.'
+							group: ['**/generator.ts', '**/metrics.ts'],
+							message: 'The engine sees events and rules only.'
 						}
 					]
 				}
@@ -106,6 +135,18 @@ export default tseslint.config(
 							message: 'Pages reach the logic only through the service.'
 						}
 					]
+				}
+			]
+		}
+	},
+	{
+		files: ['src/routes/+page.svelte'],
+		rules: {
+			'no-restricted-syntax': [
+				'error',
+				{
+					selector: "Property[key.name='op'][value.value='metrics']",
+					message: 'The queue page never asks for the measured results.'
 				}
 			]
 		}
