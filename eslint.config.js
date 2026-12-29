@@ -92,5 +92,22 @@ export default tseslint.config(
 				}
 			]
 		}
+	},
+	{
+		// Pages and UI see the logic through one door.
+		files: ['src/routes/**', 'src/lib/ui/**'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					patterns: [
+						{
+							group: ['**/core/*', '!**/core/service.ts', '**/data/*'],
+							message: 'Pages reach the logic only through the service.'
+						}
+					]
+				}
+			]
+		}
 	}
 );

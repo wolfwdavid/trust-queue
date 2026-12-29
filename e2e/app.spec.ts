@@ -42,7 +42,7 @@ async function rows(page: Page, caption: string): Promise<string[][]> {
 }
 
 function integer(text: string): number {
-	expect(text).toMatch(/^d+$/);
+	expect(text).toMatch(/^\d+$/);
 	return Number(text);
 }
 

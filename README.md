@@ -1,6 +1,6 @@
 # trust-queue
 
-A review queue for flagged account activity that runs in the browser. A typed rules engine will score invented sign-ups, payments and messages and list the suspicious ones for review. Today the site is an empty shell: one page, deployed through the same checks every later change will pass. All data is invented.
+A review queue for flagged account activity that runs in the browser. A typed rules engine scores 600 invented sign-ups, payments and messages against 8 rules and lists the ones scoring 40 or more, highest first, with the rule-by-rule reason for the top item. Reviewing decisions and measured results are not built yet. All data is invented.
 
 Live: https://wolfwdavid.github.io/trust-queue/
 
