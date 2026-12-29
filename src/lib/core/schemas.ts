@@ -112,3 +112,30 @@ export const QueueResponseSchema = z.strictObject({
 	items: z.array(QueueItemSchema)
 });
 export type QueueResponse = z.infer<typeof QueueResponseSchema>;
+
+// A measured value is kept as a count over its denominator, never divided. A ratio with `of`
+// equal to 0 is not defined.
+const count = z.int().nonnegative();
+export const RatioSchema = z.strictObject({ count, of: count });
+export type Ratio = z.infer<typeof RatioSchema>;
+
+export const ScoredRefSchema = z.strictObject({
+	id: z.string(),
+	type: z.enum(EVENT_TYPES),
+	score: z.int()
+});
+
+const metrics = { precision: RatioSchema, recall: RatioSchema, falsePositives: RatioSchema };
+export const MetricsSchema = z.strictObject(metrics);
+export type Metrics = z.infer<typeof MetricsSchema>;
+
+export const ResultsSchema = z.strictObject({
+	threshold: z.int(),
+	totals: z.strictObject({ events: count, abusive: count, legitimate: count, flagged: count }),
+	overall: MetricsSchema,
+	rules: z.array(z.strictObject({ ruleId: z.string(), name: z.string(), ...metrics })),
+	missed: z.array(ScoredRefSchema),
+	falseAlarms: z.array(ScoredRefSchema),
+	sweep: z.array(z.strictObject({ threshold: z.int(), ...metrics }))
+});
+export type Results = z.infer<typeof ResultsSchema>;

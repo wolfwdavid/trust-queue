@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import type { Results } from '../src/lib/core/schemas.ts';
+import { ratioText } from '../src/lib/ui/ratio.ts';
 
 let failedResponses: string[];
 let consoleErrors: string[];
@@ -243,4 +246,104 @@ test('working through the whole queue', async ({ page }) => {
 	await expect(page.getByRole('status')).toContainText('No items left to review.');
 	await page.keyboard.press('a');
 	await expect(logRows(page)).toHaveCount(n);
+});
+
+async function readyRules(page: Page) {
+	await page.goto('./rules');
+	await page.locator('section[data-ready]').waitFor();
+}
+
+// The committed measurement. Playwright runs from the project root.
+function committed(): Results {
+	return JSON.parse(readFileSync('src/lib/data/results.json', 'utf8')) as Results;
+}
+
+test('both pages link to each other', async ({ page }) => {
+	await ready(page);
+	const links = page.getByRole('navigation', { name: 'Pages' }).getByRole('link');
+	await expect(links).toHaveText(['Review queue', 'Rule performance']);
+	await links.nth(1).click();
+	await page.locator('section[data-ready]').waitFor();
+	expect(new URL(page.url()).pathname).toBe('/trust-queue/rules');
+	await expect(page.locator('h1')).toHaveText('Rule performance');
+	await expect(page).toHaveTitle('Rule performance - trust-queue');
+	await expect(page.getByText('All data on this page is invented.')).toBeVisible();
+	await links.nth(0).click();
+	await page.locator('section[data-ready]').waitFor();
+	expect(new URL(page.url()).pathname).toBe('/trust-queue/');
+	await expect(page.locator('h1')).toHaveText('Review queue');
+});
+
+test('overall numbers equal the committed results file', async ({ page }) => {
+	const file = committed();
+	await readyRules(page);
+	const caption = `Queue at the default threshold of ${file.threshold}`;
+	await expect(page.getByRole('table', { name: caption }).locator('thead th')).toHaveText([
+		'Metric',
+		'Result'
+	]);
+	expect(await rows(page, caption)).toEqual([
+		['Precision', ratioText(file.overall.precision)],
+		['Recall', ratioText(file.overall.recall)],
+		['False positives', ratioText(file.overall.falsePositives)]
+	]);
+});
+
+test('per-rule numbers equal the committed results file', async ({ page }) => {
+	const file = committed();
+	await readyRules(page);
+	const table = page.getByRole('table', { name: 'Each rule on its own' });
+	await expect(table.locator('thead th')).toHaveText([
+		'Rule',
+		'Precision',
+		'Recall',
+		'False positives'
+	]);
+	expect(await rows(page, 'Each rule on its own')).toEqual(
+		file.rules.map((rule) => [
+			rule.name,
+			ratioText(rule.precision),
+			ratioText(rule.recall),
+			ratioText(rule.falsePositives)
+		])
+	);
+	await expect(table.locator('tbody tr > :first-child:is(th[scope="row"])')).toHaveCount(
+		file.rules.length
+	);
+});
+
+test('definitions are one click away', async ({ page }) => {
+	await readyRules(page);
+	const details = page.locator('details');
+	const precision = details.getByText(/how many are abusive/);
+	await expect(precision).toBeHidden();
+	await details.locator('summary').filter({ hasText: 'What these numbers mean' }).click();
+	await expect(precision).toBeVisible();
+	await expect(details.getByText(/Of all abusive events in the set/)).toBeVisible();
+	await expect(details.getByText(/Legitimate events flagged/)).toBeVisible();
+	await expect(details.locator('dt')).toHaveText(['Flagged', 'Precision', 'Recall', 'False positives']);
+});
+
+test('decisions survive a visit to the rules page', async ({ page }) => {
+	await ready(page);
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(logRows(page)).toHaveCount(1);
+	const entry = await rows(page, 'Decision log');
+	await page.getByRole('link', { name: 'Rule performance' }).click();
+	await expect(page.locator('h1')).toHaveText('Rule performance');
+	await page.locator('section[data-ready]').waitFor();
+	await page.getByRole('link', { name: 'Review queue' }).click();
+	await expect(page.locator('h1')).toHaveText('Review queue');
+	await page.locator('section[data-ready]').waitFor();
+	expect(await rows(page, 'Decision log')).toEqual(entry);
+	expect((await rows(page, 'Flagged events'))[0][3]).toBe('approved');
+});
+
+test('the queue page shows no label after the rules page was visited', async ({ page }) => {
+	await readyRules(page);
+	await page.getByRole('link', { name: 'Review queue' }).click();
+	await expect(page.locator('h1')).toHaveText('Review queue');
+	await page.locator('section[data-ready]').waitFor();
+	await expect(page.locator('main')).not.toHaveText(/abusive|legitimate|precision|recall/i);
 });

@@ -1,0 +1,1159 @@
+{
+	"threshold": 40,
+	"totals": {
+		"events": 600,
+		"abusive": 109,
+		"legitimate": 491,
+		"flagged": 169
+	},
+	"overall": {
+		"precision": {
+			"count": 84,
+			"of": 169
+		},
+		"recall": {
+			"count": 84,
+			"of": 109
+		},
+		"falsePositives": {
+			"count": 85,
+			"of": 491
+		}
+	},
+	"rules": [
+		{
+			"ruleId": "ip-risk",
+			"name": "High-risk network address",
+			"precision": {
+				"count": 51,
+				"of": 111
+			},
+			"recall": {
+				"count": 51,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 60,
+				"of": 491
+			}
+		},
+		{
+			"ruleId": "shared-device",
+			"name": "Device shared by many accounts",
+			"precision": {
+				"count": 77,
+				"of": 220
+			},
+			"recall": {
+				"count": 77,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 143,
+				"of": 491
+			}
+		},
+		{
+			"ruleId": "burst",
+			"name": "Many attempts in the last hour",
+			"precision": {
+				"count": 64,
+				"of": 146
+			},
+			"recall": {
+				"count": 64,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 82,
+				"of": 491
+			}
+		},
+		{
+			"ruleId": "new-email",
+			"name": "Email address first seen days ago",
+			"precision": {
+				"count": 32,
+				"of": 73
+			},
+			"recall": {
+				"count": 32,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 41,
+				"of": 491
+			}
+		},
+		{
+			"ruleId": "geo-mismatch",
+			"name": "Address country differs from declared country",
+			"precision": {
+				"count": 53,
+				"of": 147
+			},
+			"recall": {
+				"count": 53,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 94,
+				"of": 491
+			}
+		},
+		{
+			"ruleId": "large-payment",
+			"name": "Payment of 500.00 or more",
+			"precision": {
+				"count": 13,
+				"of": 41
+			},
+			"recall": {
+				"count": 13,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 28,
+				"of": 491
+			}
+		},
+		{
+			"ruleId": "link-heavy",
+			"name": "Three or more links in a message",
+			"precision": {
+				"count": 30,
+				"of": 76
+			},
+			"recall": {
+				"count": 30,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 46,
+				"of": 491
+			}
+		},
+		{
+			"ruleId": "disposable-email",
+			"name": "Disposable email domain",
+			"precision": {
+				"count": 10,
+				"of": 38
+			},
+			"recall": {
+				"count": 10,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 28,
+				"of": 491
+			}
+		}
+	],
+	"missed": [
+		{
+			"id": "e027",
+			"type": "message",
+			"score": 35
+		},
+		{
+			"id": "e175",
+			"type": "signup",
+			"score": 35
+		},
+		{
+			"id": "e224",
+			"type": "payment",
+			"score": 35
+		},
+		{
+			"id": "e474",
+			"type": "message",
+			"score": 35
+		},
+		{
+			"id": "e119",
+			"type": "payment",
+			"score": 30
+		},
+		{
+			"id": "e160",
+			"type": "signup",
+			"score": 30
+		},
+		{
+			"id": "e252",
+			"type": "message",
+			"score": 30
+		},
+		{
+			"id": "e363",
+			"type": "message",
+			"score": 25
+		},
+		{
+			"id": "e442",
+			"type": "signup",
+			"score": 25
+		},
+		{
+			"id": "e525",
+			"type": "message",
+			"score": 25
+		},
+		{
+			"id": "e054",
+			"type": "message",
+			"score": 20
+		},
+		{
+			"id": "e105",
+			"type": "message",
+			"score": 20
+		},
+		{
+			"id": "e259",
+			"type": "signup",
+			"score": 20
+		},
+		{
+			"id": "e498",
+			"type": "message",
+			"score": 20
+		},
+		{
+			"id": "e526",
+			"type": "signup",
+			"score": 20
+		},
+		{
+			"id": "e269",
+			"type": "payment",
+			"score": 10
+		},
+		{
+			"id": "e554",
+			"type": "payment",
+			"score": 10
+		},
+		{
+			"id": "e041",
+			"type": "payment",
+			"score": 0
+		},
+		{
+			"id": "e057",
+			"type": "message",
+			"score": 0
+		},
+		{
+			"id": "e078",
+			"type": "message",
+			"score": 0
+		},
+		{
+			"id": "e212",
+			"type": "payment",
+			"score": 0
+		},
+		{
+			"id": "e356",
+			"type": "payment",
+			"score": 0
+		},
+		{
+			"id": "e395",
+			"type": "payment",
+			"score": 0
+		},
+		{
+			"id": "e454",
+			"type": "signup",
+			"score": 0
+		},
+		{
+			"id": "e516",
+			"type": "message",
+			"score": 0
+		}
+	],
+	"falseAlarms": [
+		{
+			"id": "e298",
+			"type": "signup",
+			"score": 110
+		},
+		{
+			"id": "e534",
+			"type": "message",
+			"score": 100
+		},
+		{
+			"id": "e528",
+			"type": "message",
+			"score": 90
+		},
+		{
+			"id": "e200",
+			"type": "payment",
+			"score": 85
+		},
+		{
+			"id": "e126",
+			"type": "message",
+			"score": 80
+		},
+		{
+			"id": "e374",
+			"type": "payment",
+			"score": 80
+		},
+		{
+			"id": "e076",
+			"type": "signup",
+			"score": 75
+		},
+		{
+			"id": "e069",
+			"type": "message",
+			"score": 70
+		},
+		{
+			"id": "e150",
+			"type": "message",
+			"score": 70
+		},
+		{
+			"id": "e158",
+			"type": "payment",
+			"score": 70
+		},
+		{
+			"id": "e275",
+			"type": "payment",
+			"score": 70
+		},
+		{
+			"id": "e414",
+			"type": "message",
+			"score": 70
+		},
+		{
+			"id": "e433",
+			"type": "signup",
+			"score": 70
+		},
+		{
+			"id": "e136",
+			"type": "signup",
+			"score": 65
+		},
+		{
+			"id": "e199",
+			"type": "signup",
+			"score": 65
+		},
+		{
+			"id": "e355",
+			"type": "signup",
+			"score": 65
+		},
+		{
+			"id": "e512",
+			"type": "payment",
+			"score": 65
+		},
+		{
+			"id": "e584",
+			"type": "payment",
+			"score": 65
+		},
+		{
+			"id": "e194",
+			"type": "payment",
+			"score": 60
+		},
+		{
+			"id": "e416",
+			"type": "payment",
+			"score": 60
+		},
+		{
+			"id": "e585",
+			"type": "message",
+			"score": 60
+		},
+		{
+			"id": "e046",
+			"type": "signup",
+			"score": 55
+		},
+		{
+			"id": "e117",
+			"type": "message",
+			"score": 55
+		},
+		{
+			"id": "e185",
+			"type": "payment",
+			"score": 55
+		},
+		{
+			"id": "e247",
+			"type": "signup",
+			"score": 55
+		},
+		{
+			"id": "e301",
+			"type": "signup",
+			"score": 55
+		},
+		{
+			"id": "e346",
+			"type": "signup",
+			"score": 55
+		},
+		{
+			"id": "e353",
+			"type": "payment",
+			"score": 55
+		},
+		{
+			"id": "e364",
+			"type": "signup",
+			"score": 55
+		},
+		{
+			"id": "e409",
+			"type": "signup",
+			"score": 55
+		},
+		{
+			"id": "e061",
+			"type": "signup",
+			"score": 50
+		},
+		{
+			"id": "e127",
+			"type": "signup",
+			"score": 50
+		},
+		{
+			"id": "e307",
+			"type": "signup",
+			"score": 50
+		},
+		{
+			"id": "e440",
+			"type": "payment",
+			"score": 50
+		},
+		{
+			"id": "e457",
+			"type": "signup",
+			"score": 50
+		},
+		{
+			"id": "e475",
+			"type": "signup",
+			"score": 50
+		},
+		{
+			"id": "e001",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e036",
+			"type": "message",
+			"score": 45
+		},
+		{
+			"id": "e040",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e049",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e058",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e088",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e102",
+			"type": "message",
+			"score": 45
+		},
+		{
+			"id": "e113",
+			"type": "payment",
+			"score": 45
+		},
+		{
+			"id": "e148",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e165",
+			"type": "message",
+			"score": 45
+		},
+		{
+			"id": "e189",
+			"type": "message",
+			"score": 45
+		},
+		{
+			"id": "e203",
+			"type": "payment",
+			"score": 45
+		},
+		{
+			"id": "e228",
+			"type": "message",
+			"score": 45
+		},
+		{
+			"id": "e274",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e277",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e309",
+			"type": "message",
+			"score": 45
+		},
+		{
+			"id": "e310",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e405",
+			"type": "message",
+			"score": 45
+		},
+		{
+			"id": "e461",
+			"type": "payment",
+			"score": 45
+		},
+		{
+			"id": "e469",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e491",
+			"type": "payment",
+			"score": 45
+		},
+		{
+			"id": "e529",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e532",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e543",
+			"type": "message",
+			"score": 45
+		},
+		{
+			"id": "e567",
+			"type": "message",
+			"score": 45
+		},
+		{
+			"id": "e580",
+			"type": "signup",
+			"score": 45
+		},
+		{
+			"id": "e020",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e032",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e034",
+			"type": "signup",
+			"score": 40
+		},
+		{
+			"id": "e090",
+			"type": "message",
+			"score": 40
+		},
+		{
+			"id": "e152",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e155",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e179",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e182",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e218",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e225",
+			"type": "message",
+			"score": 40
+		},
+		{
+			"id": "e231",
+			"type": "message",
+			"score": 40
+		},
+		{
+			"id": "e248",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e284",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e314",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e332",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e358",
+			"type": "signup",
+			"score": 40
+		},
+		{
+			"id": "e359",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e379",
+			"type": "signup",
+			"score": 40
+		},
+		{
+			"id": "e417",
+			"type": "message",
+			"score": 40
+		},
+		{
+			"id": "e434",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e437",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e473",
+			"type": "payment",
+			"score": 40
+		},
+		{
+			"id": "e570",
+			"type": "message",
+			"score": 40
+		}
+	],
+	"sweep": [
+		{
+			"threshold": 0,
+			"precision": {
+				"count": 109,
+				"of": 600
+			},
+			"recall": {
+				"count": 109,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 491,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 5,
+			"precision": {
+				"count": 101,
+				"of": 419
+			},
+			"recall": {
+				"count": 101,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 318,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 10,
+			"precision": {
+				"count": 101,
+				"of": 419
+			},
+			"recall": {
+				"count": 101,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 318,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 15,
+			"precision": {
+				"count": 99,
+				"of": 375
+			},
+			"recall": {
+				"count": 99,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 276,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 20,
+			"precision": {
+				"count": 99,
+				"of": 359
+			},
+			"recall": {
+				"count": 99,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 260,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 25,
+			"precision": {
+				"count": 94,
+				"of": 256
+			},
+			"recall": {
+				"count": 94,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 162,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 30,
+			"precision": {
+				"count": 91,
+				"of": 223
+			},
+			"recall": {
+				"count": 91,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 132,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 35,
+			"precision": {
+				"count": 88,
+				"of": 191
+			},
+			"recall": {
+				"count": 88,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 103,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 40,
+			"precision": {
+				"count": 84,
+				"of": 169
+			},
+			"recall": {
+				"count": 84,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 85,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 45,
+			"precision": {
+				"count": 71,
+				"of": 133
+			},
+			"recall": {
+				"count": 71,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 62,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 50,
+			"precision": {
+				"count": 63,
+				"of": 99
+			},
+			"recall": {
+				"count": 63,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 36,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 55,
+			"precision": {
+				"count": 60,
+				"of": 90
+			},
+			"recall": {
+				"count": 60,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 30,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 60,
+			"precision": {
+				"count": 49,
+				"of": 70
+			},
+			"recall": {
+				"count": 49,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 21,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 65,
+			"precision": {
+				"count": 45,
+				"of": 63
+			},
+			"recall": {
+				"count": 45,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 18,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 70,
+			"precision": {
+				"count": 34,
+				"of": 47
+			},
+			"recall": {
+				"count": 34,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 13,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 75,
+			"precision": {
+				"count": 31,
+				"of": 38
+			},
+			"recall": {
+				"count": 31,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 7,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 80,
+			"precision": {
+				"count": 23,
+				"of": 29
+			},
+			"recall": {
+				"count": 23,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 6,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 85,
+			"precision": {
+				"count": 15,
+				"of": 19
+			},
+			"recall": {
+				"count": 15,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 4,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 90,
+			"precision": {
+				"count": 12,
+				"of": 15
+			},
+			"recall": {
+				"count": 12,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 3,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 95,
+			"precision": {
+				"count": 8,
+				"of": 10
+			},
+			"recall": {
+				"count": 8,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 2,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 100,
+			"precision": {
+				"count": 5,
+				"of": 7
+			},
+			"recall": {
+				"count": 5,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 2,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 105,
+			"precision": {
+				"count": 5,
+				"of": 6
+			},
+			"recall": {
+				"count": 5,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 1,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 110,
+			"precision": {
+				"count": 3,
+				"of": 4
+			},
+			"recall": {
+				"count": 3,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 1,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 115,
+			"precision": {
+				"count": 0,
+				"of": 0
+			},
+			"recall": {
+				"count": 0,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 0,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 120,
+			"precision": {
+				"count": 0,
+				"of": 0
+			},
+			"recall": {
+				"count": 0,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 0,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 125,
+			"precision": {
+				"count": 0,
+				"of": 0
+			},
+			"recall": {
+				"count": 0,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 0,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 130,
+			"precision": {
+				"count": 0,
+				"of": 0
+			},
+			"recall": {
+				"count": 0,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 0,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 135,
+			"precision": {
+				"count": 0,
+				"of": 0
+			},
+			"recall": {
+				"count": 0,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 0,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 140,
+			"precision": {
+				"count": 0,
+				"of": 0
+			},
+			"recall": {
+				"count": 0,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 0,
+				"of": 491
+			}
+		},
+		{
+			"threshold": 145,
+			"precision": {
+				"count": 0,
+				"of": 0
+			},
+			"recall": {
+				"count": 0,
+				"of": 109
+			},
+			"falsePositives": {
+				"count": 0,
+				"of": 491
+			}
+		}
+	]
+}
