@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { ratioText } from '#lib/ui/ratio.ts';
+	import Scroll from '#lib/ui/Scroll.svelte';
 	import { service } from '#lib/ui/session.ts';
 	import { announce } from '#lib/ui/status.svelte.ts';
 
@@ -61,7 +62,7 @@
 	<section aria-labelledby="measured-heading" bind:this={section}>
 		<h2 id="measured-heading">Measured results</h2>
 
-		<div class="scroll">
+		<Scroll label="Queue at the default threshold of {results.threshold} table">
 			<table>
 				<caption>Queue at the default threshold of {results.threshold}</caption>
 				<thead>
@@ -85,9 +86,9 @@
 					</tr>
 				</tbody>
 			</table>
-		</div>
+		</Scroll>
 
-		<div class="scroll">
+		<Scroll label="Each rule on its own table">
 			<table>
 				<caption>Each rule on its own</caption>
 				<thead>
@@ -109,7 +110,7 @@
 					{/each}
 				</tbody>
 			</table>
-		</div>
+		</Scroll>
 
 		<details>
 			<summary>What these numbers mean</summary>
@@ -156,7 +157,7 @@
 		<p id="threshold-value">{chosenText}</p>
 
 		{#if entry}
-			<div class="scroll">
+			<Scroll label="At the chosen threshold table">
 				<table>
 					<caption>At the chosen threshold</caption>
 					<thead>
@@ -184,7 +185,7 @@
 						</tr>
 					</tbody>
 				</table>
-			</div>
+			</Scroll>
 		{/if}
 		<p>
 			Moving the slider changes only this table. The queue and the numbers above always use the
@@ -200,7 +201,7 @@
 		</p>
 
 		{#each wrong as { title, list } (title)}
-			<div class="scroll">
+			<Scroll label="{title} table">
 				<table>
 					<caption>{title} ({list.length})</caption>
 					<thead>
@@ -224,7 +225,7 @@
 						{/each}
 					</tbody>
 				</table>
-			</div>
+			</Scroll>
 		{/each}
 	</section>
 {/if}

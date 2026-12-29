@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import type { Decision, LogEntry, QueueItem } from '#lib/core/service.ts';
+	import Scroll from '#lib/ui/Scroll.svelte';
 	import { service } from '#lib/ui/session.ts';
 	import { announce } from '#lib/ui/status.svelte.ts';
 
@@ -242,7 +243,7 @@
 				{/each}
 			</dl>
 
-			<div class="scroll">
+			<Scroll label="Rules that fired table">
 				<table>
 					<caption>Rules that fired</caption>
 					<thead>
@@ -266,7 +267,7 @@
 						</tr>
 					</tfoot>
 				</table>
-			</div>
+			</Scroll>
 
 			<form
 				onsubmit={(event) => {
@@ -291,7 +292,7 @@
 			<h3 tabindex="-1">{noneLeft}</h3>
 		{/if}
 
-		<div class="scroll">
+		<Scroll label="Flagged events table">
 			<table>
 				<caption>Flagged events</caption>
 				<thead>
@@ -322,7 +323,7 @@
 					{/each}
 				</tbody>
 			</table>
-		</div>
+		</Scroll>
 	</section>
 
 	<h2>Decision log</h2>
@@ -349,7 +350,7 @@
 	{#if shown.length === 0}
 		<p>No decisions yet.</p>
 	{:else}
-		<div class="scroll">
+		<Scroll label="Decision log table">
 			<table>
 				<caption>Decision log</caption>
 				<thead>
@@ -377,7 +378,7 @@
 					{/each}
 				</tbody>
 			</table>
-		</div>
+		</Scroll>
 	{/if}
 {/if}
 

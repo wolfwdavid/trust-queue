@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import type { Results } from '../src/lib/core/schemas.ts';
+import { contrast, hexToRgb, type Rgb } from '../src/lib/ui/contrast.ts';
 import { ratioText } from '../src/lib/ui/ratio.ts';
 
 let failedResponses: string[];
@@ -875,4 +876,421 @@ test('one status region on the rules page', async ({ page }) => {
 	await expect(page.locator('#threshold-value')).not.toHaveText(/\(default\)$/);
 	await expect(status).toHaveCount(1);
 	await expect(status).toHaveText('');
+});
+
+const PAGES = ['./', './rules'] as const;
+const SCHEMES = ['light', 'dark'] as const;
+
+// Each page in a state that shows everything it has. The queue page: one item approved, one
+// blocked with a reason, the first decision undone, so the log table, its hashes and an Undo
+// button are on screen. The rules page: the definitions opened.
+async function everything(page: Page, path: (typeof PAGES)[number]) {
+	if (path === './rules') {
+		await readyRules(page);
+		await page.locator('summary').click();
+		await expect(page.locator('details dd').first()).toBeVisible();
+		return;
+	}
+	await ready(page);
+	const first = (await rows(page, 'Flagged events'))[0][0];
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(logRows(page)).toHaveCount(1);
+	await page.getByRole('textbox', { name: 'Reason for a block' }).fill('card testing');
+	await page.keyboard.press('Enter');
+	await expect(logRows(page)).toHaveCount(2);
+	await page.getByRole('button', { name: `Undo ${first}`, exact: true }).click();
+	await expect(logRows(page)).toHaveCount(3);
+	await expect(page.getByRole('button', { name: /^Undo / })).toHaveCount(1);
+}
+
+// The seven colour tokens of each scheme, read from the stylesheet, as the browser reports colours.
+function tokens(): Record<(typeof SCHEMES)[number], Record<string, string>> {
+	const [light, dark] = readFileSync('src/lib/ui/theme.css', 'utf8').split(
+		'@media (prefers-color-scheme: dark)'
+	);
+	const read = (block: string) =>
+		Object.fromEntries(
+			[...block.matchAll(/(--[a-z]+): (#[0-9a-f]{6});/g)].map((match) => [
+				match[1],
+				`rgb(${hexToRgb(match[2]).join(', ')})`
+			])
+		);
+	const found = { light: read(light), dark: read(dark) };
+	expect(Object.keys(found.light)).toHaveLength(7);
+	expect(Object.keys(found.dark)).toEqual(Object.keys(found.light));
+	return found;
+}
+
+// A colour the page reports that is not a plain opaque rgb() counts as no contrast at all.
+function ratio(foreground: string, background: string): number {
+	const read = (text: string): Rgb | null => {
+		const parts = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(text);
+		return parts ? [Number(parts[1]), Number(parts[2]), Number(parts[3])] : null;
+	};
+	const [a, b] = [read(foreground), read(background)];
+	return a && b ? contrast(a, b) : 0;
+}
+
+// The colours of everything visible that holds text or is a control, and of the focused element's
+// outline, as computed by the browser.
+function colours(page: Page) {
+	return page.evaluate(() => {
+		// The nearest ancestor-or-self that paints a background.
+		const behind = (start: Element | null): string => {
+			for (let node = start; node; node = node.parentElement) {
+				const colour = getComputedStyle(node).backgroundColor;
+				if (colour !== 'rgba(0, 0, 0, 0)') return colour;
+			}
+			return 'none';
+		};
+		const what = (element: Element) =>
+			`${element.tagName} ${(element.textContent ?? '').trim().slice(0, 40)}`;
+		const focused = document.activeElement!;
+		const outline = getComputedStyle(focused);
+		return {
+			body: getComputedStyle(document.body).backgroundColor,
+			text: [
+				...document.body.querySelectorAll(
+					'h1, h2, h3, p, li, dt, dd, label, summary, a, button, input, select, option, th, td, caption, kbd, code'
+				)
+			]
+				.filter((element) => element.checkVisibility())
+				.map((element) => ({
+					what: what(element),
+					color: getComputedStyle(element).color,
+					background: behind(element)
+				})),
+			borders: [...document.body.querySelectorAll('button, input, select, th, td')]
+				.filter((element) => element.checkVisibility())
+				.map((element) => ({
+					what: what(element),
+					style: getComputedStyle(element).borderTopStyle,
+					color: getComputedStyle(element).borderTopColor,
+					around: behind(element.parentElement)
+				})),
+			outline: {
+				what: what(focused),
+				style: outline.outlineStyle,
+				color: outline.outlineColor,
+				own: behind(focused),
+				around: behind(focused.parentElement)
+			}
+		};
+	});
+}
+
+// Puts keyboard focus on a control, so its focus outline is drawn.
+async function focusByKeyboard(page: Page, path: (typeof PAGES)[number]) {
+	const control =
+		path === './'
+			? page.getByRole('button', { name: 'Verify log', exact: true })
+			: page.getByRole('button', { name: /^Reset to default/ });
+	await control.focus();
+	await page.keyboard.press('Tab');
+	await page.keyboard.press('Shift+Tab');
+	await expect(control).toBeFocused();
+}
+
+test('meets contrast in light and dark themes', async ({ page }) => {
+	const theme = tokens();
+	const lowest: Record<string, number> = {};
+	for (const path of PAGES) {
+		await everything(page, path);
+		await focusByKeyboard(page, path);
+		for (const scheme of SCHEMES) {
+			await page.emulateMedia({ colorScheme: scheme });
+			const seen = await colours(page);
+			expect(seen.body).toBe(theme[scheme]['--bg']);
+			expect(seen.text.length).toBeGreaterThan(20);
+			const measured = seen.text.map((entry) => ({
+				...entry,
+				ratio: ratio(entry.color, entry.background)
+			}));
+			expect(measured.filter((entry) => entry.ratio < 4.5)).toEqual([]);
+			expect(seen.borders.length).toBeGreaterThan(5);
+			expect(
+				seen.borders.filter((entry) => entry.style !== 'solid' || ratio(entry.color, entry.around) < 3)
+			).toEqual([]);
+			expect(seen.outline.style).toBe('solid');
+			expect(ratio(seen.outline.color, seen.outline.own)).toBeGreaterThanOrEqual(3);
+			expect(ratio(seen.outline.color, seen.outline.around)).toBeGreaterThanOrEqual(3);
+			lowest[scheme] = Math.min(lowest[scheme] ?? 21, ...measured.map((entry) => entry.ratio));
+		}
+		await page.emulateMedia({ colorScheme: null });
+	}
+	// Shown in the test report: the lowest text contrast found on the rendered pages.
+	test.info().annotations.push({
+		type: 'lowest text contrast',
+		description: `light ${lowest.light.toFixed(2)}, dark ${lowest.dark.toFixed(2)}`
+	});
+	console.log(`lowest text contrast: light ${lowest.light.toFixed(2)}, dark ${lowest.dark.toFixed(2)}`);
+});
+
+test('state is never shown by colour alone', async ({ page }) => {
+	const theme = tokens();
+	for (const path of PAGES) {
+		await everything(page, path);
+		await focusByKeyboard(page, path);
+		for (const scheme of SCHEMES) {
+			await page.emulateMedia({ colorScheme: scheme });
+			const seen = await colours(page);
+			const used = new Set([
+				...seen.text.flatMap((entry) => [entry.color, entry.background]),
+				...seen.borders.map((entry) => entry.color),
+				seen.outline.color
+			]);
+			// Every colour on the page is one of the theme's tokens for the scheme in use.
+			expect([...used].filter((colour) => !Object.values(theme[scheme]).includes(colour))).toEqual(
+				[]
+			);
+			expect(used.size).toBeGreaterThanOrEqual(3);
+		}
+		await page.emulateMedia({ colorScheme: null });
+	}
+
+	// The queue page, as the loop left it on the rules page, is set up again.
+	await everything(page, './');
+	const queue = page.getByRole('table', { name: 'Flagged events' }).locator('tbody tr');
+	// The current row says so in words, and no other row does.
+	await expect(queue.filter({ hasText: '(current)' })).toHaveCount(1);
+	await expect(queue.filter({ hasText: '(current)' })).toHaveAttribute('aria-current', 'true');
+	await expect(page.locator('[aria-current]')).toHaveCount(1);
+	const statuses = (await rows(page, 'Flagged events')).map((row) => row[3]);
+	expect(statuses.slice(0, 2)).toEqual(['pending (current)', 'blocked']);
+	for (const status of statuses) expect(status).toMatch(/^(pending|approved|blocked|skipped)/);
+	// The altered copy is marked by a paragraph, not by a colour on the row.
+	await logButton(page, 'Tamper with an entry (demo)').click();
+	await expect(page.getByText(/^Demo: entry 2 below was altered on this page\./)).toBeVisible();
+	const rowColours = await logRows(page).evaluateAll((trs) =>
+		trs.map((tr) =>
+			[tr, ...tr.querySelectorAll('th, td, code')]
+				.map((cell) => getComputedStyle(cell).color + getComputedStyle(cell).backgroundColor)
+				.join()
+		)
+	);
+	expect(new Set(rowColours).size).toBe(1);
+});
+
+test('has landmarks, one heading and a name for every control', async ({ page }) => {
+	const titles: string[] = [];
+	for (const path of PAGES) {
+		await everything(page, path);
+		await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+		titles.push(await page.title());
+		await expect(page.locator('main')).toHaveCount(1);
+		await expect(page.locator('nav')).toHaveCount(1);
+		await expect(page.getByRole('navigation', { name: 'Pages' })).toHaveCount(1);
+		await expect(page.locator('#main')).toHaveCount(1);
+		await expect(page.locator('h1')).toHaveCount(1);
+		const found = await page.evaluate(() => ({
+			firstFocusable: document
+				.querySelector('a[href], button, input, select, summary, [tabindex="0"]')
+				?.getAttribute('href'),
+			levels: [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((heading) =>
+				Number(heading.tagName.slice(1))
+			),
+			controls: document.querySelectorAll('button, input, select, a, summary, [tabindex="0"]').length,
+			unnamed: [...document.querySelectorAll('button, input, select, a, summary, [tabindex="0"]')]
+				.filter((element) => {
+					const labels =
+						'labels' in element
+							? [...((element as HTMLInputElement).labels ?? [])]
+									.map((label) => label.textContent)
+									.join(' ')
+							: '';
+					const name = element.getAttribute('aria-label') ?? (labels.trim() || element.textContent);
+					return (name ?? '').trim() === '';
+				})
+				.map((element) => element.outerHTML.slice(0, 80)),
+			// A form control is named by a visible label, not only by a hidden attribute.
+			unlabelled: [...document.querySelectorAll('input, select')]
+				.filter((element) => ((element as HTMLInputElement).labels ?? []).length !== 1)
+				.map((element) => element.outerHTML.slice(0, 80))
+		}));
+		expect(found.firstFocusable).toBe('#main');
+		expect(found.controls).toBeGreaterThanOrEqual(5);
+		expect(found.unnamed).toEqual([]);
+		expect(found.unlabelled).toEqual([]);
+		expect(found.levels[0]).toBe(1);
+		found.levels.forEach((level, index) => {
+			if (index > 0) expect(level).toBeLessThanOrEqual(found.levels[index - 1] + 1);
+		});
+	}
+	expect(titles.every((title) => title.trim() !== '')).toBe(true);
+	expect(new Set(titles).size).toBe(PAGES.length);
+});
+
+test('every table has real headers', async ({ page }) => {
+	const counts: number[] = [];
+	for (const path of PAGES) {
+		await everything(page, path);
+		const tables = await page.locator('table').evaluateAll((all) =>
+			all.map((table) => ({
+				name: table.querySelector('caption')?.textContent?.trim() ?? '',
+				captions: table.querySelectorAll('caption').length,
+				columns: table.querySelectorAll('thead th').length,
+				scoped: table.querySelectorAll('thead th[scope="col"]').length,
+				plainHead: table.querySelectorAll('thead td').length,
+				// Rows that do not start with a row header. A row that is one cell across every
+				// column (an empty list) has none.
+				headless: [...table.querySelectorAll('tbody tr, tfoot tr')].filter(
+					(row) =>
+						!row.firstElementChild?.matches('th[scope="row"]') &&
+						!(row.children.length === 1 && row.firstElementChild?.hasAttribute('colspan'))
+				).length,
+				ragged: [...table.querySelectorAll('tbody tr, tfoot tr')].filter(
+					(row) =>
+						row.children.length !== table.querySelectorAll('thead th').length &&
+						!row.firstElementChild?.hasAttribute('colspan')
+				).length,
+				roles: table.parentElement!.querySelectorAll('table[role], tr[role], th[role], td[role]')
+					.length
+			}))
+		);
+		counts.push(tables.length);
+		for (const table of tables) {
+			expect(table.name).not.toBe('');
+			expect(table, table.name).toMatchObject({
+				captions: 1,
+				plainHead: 0,
+				headless: 0,
+				ragged: 0,
+				roles: 0
+			});
+			expect(table.columns).toBeGreaterThanOrEqual(2);
+			expect(table.scoped).toBe(table.columns);
+		}
+		expect(new Set(tables.map((table) => table.name)).size).toBe(tables.length);
+	}
+	// Rules that fired, flagged events and the log; the two results, the chosen threshold and the two lists.
+	expect(counts).toEqual([3, 5]);
+});
+
+// Presses Tab from the top of the page until the last control, and says what took focus.
+async function tabStops(page: Page) {
+	const total = await page.evaluate(
+		() =>
+			[
+				...document.querySelectorAll('a[href], button, input, select, summary, [tabindex="0"]')
+			].filter((element) => element.checkVisibility()).length
+	);
+	const stops: { name: string; position: number; outline: string }[] = [];
+	for (let press = 0; press < total; press++) {
+		await page.keyboard.press('Tab');
+		stops.push(
+			await page.evaluate(() => {
+				const element = document.activeElement!;
+				const labels =
+					'labels' in element
+						? [...((element as HTMLInputElement).labels ?? [])].map((label) => label.textContent).join(' ')
+						: '';
+				return {
+					name: (element.getAttribute('aria-label') ?? (labels.trim() || element.textContent) ?? '').trim(),
+					position: [...document.querySelectorAll('*')].indexOf(element),
+					outline: getComputedStyle(element).outlineStyle
+				};
+			})
+		);
+	}
+	return stops;
+}
+
+// The stops whose names are listed, in the order they were reached.
+function among(stops: { name: string }[], names: string[]): string[] {
+	return stops.map((stop) => stop.name).filter((name) => names.includes(name));
+}
+
+test('focus order follows the page', async ({ page }) => {
+	const start = ['Skip to main content', 'Review queue', 'Rule performance'];
+
+	// The queue page as loaded, then with a decided item, an Undo button and the log table.
+	for (const decided of [false, true]) {
+		await ready(page);
+		if (decided) {
+			await page.getByRole('button', { name: 'Skip (S)' }).click();
+			await expect(logRows(page)).toHaveCount(1);
+			// A visit to the other page and back keeps the decision and puts focus back at the top.
+			await page.getByRole('link', { name: 'Rule performance' }).click();
+			await expect(page.locator('h1')).toHaveText('Rule performance');
+			await page.getByRole('link', { name: 'Review queue' }).click();
+			await expect(page.locator('h1')).toHaveText('Review queue');
+			await page.locator('section[data-ready]').waitFor();
+			await expect(logRows(page)).toHaveCount(1);
+		}
+		const first = (await rows(page, 'Flagged events'))[0][0];
+		const stops = await tabStops(page);
+		expect(stops.slice(0, 3).map((stop) => stop.name)).toEqual(start);
+		for (const [index, stop] of stops.entries()) {
+			expect(stop.outline, stop.name).not.toBe('none');
+			expect(stop.position, stop.name).toBeGreaterThanOrEqual(0);
+			if (index > 0) expect(stop.position, stop.name).toBeGreaterThan(stops[index - 1].position);
+		}
+		const order = [
+			'Event type',
+			'Decision status',
+			'Rules that fired table',
+			'Reason for a block',
+			'Approve (A)',
+			'Block (B)',
+			'Skip (S)',
+			'Flagged events table',
+			...(decided ? [`Undo ${first}`] : []),
+			'Verify log',
+			'Export log as JSON',
+			'Tamper with an entry (demo)',
+			'Reset the demo',
+			...(decided ? ['Decision log table'] : [])
+		];
+		expect(stops.slice(3).map((stop) => stop.name)).toEqual(order);
+	}
+
+	await readyRules(page);
+	const stops = await tabStops(page);
+	expect(stops.slice(0, 3).map((stop) => stop.name)).toEqual(start);
+	for (const [index, stop] of stops.entries()) {
+		expect(stop.outline, stop.name).not.toBe('none');
+		if (index > 0) expect(stop.position, stop.name).toBeGreaterThan(stops[index - 1].position);
+	}
+	expect(among(stops, ['What these numbers mean', 'Flag threshold', 'Reset to default (40)'])).toEqual([
+		'What these numbers mean',
+		'Flag threshold',
+		'Reset to default (40)'
+	]);
+	expect(stops.at(-1)?.name).toMatch(/^Legitimate events the rules flagged/);
+});
+
+test('reflows at 320 pixels and keeps controls at least 24 pixels tall', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 800 });
+	for (const path of PAGES) {
+		await everything(page, path);
+		const found = await page.evaluate(() => ({
+			width: document.documentElement.scrollWidth,
+			controls: document.querySelectorAll('button, select, input, summary, nav a').length,
+			short: [...document.querySelectorAll('button, select, input, summary, nav a')]
+				.filter((element) => element.checkVisibility())
+				.map((element) => ({ element, box: element.getBoundingClientRect() }))
+				.filter(({ box }) => box.height < 24)
+				.map(({ element, box }) => `${element.outerHTML.slice(0, 60)} ${box.width}x${box.height}`),
+			// A box that scrolls sideways must be reachable and named, or its content is lost to
+			// a keyboard user at this width.
+			boxes: [...document.querySelectorAll('main *')]
+				.filter((element) => element.scrollWidth > element.clientWidth + 1 && element.clientWidth > 0)
+				.filter((element) => getComputedStyle(element).display !== 'inline')
+				.map((element) => ({
+					what: element.outerHTML.slice(0, 60),
+					overflow: getComputedStyle(element).overflowX,
+					reachable:
+						element.getAttribute('tabindex') === '0' &&
+						element.getAttribute('role') === 'region' &&
+						(element.getAttribute('aria-label') ?? '') !== ''
+				}))
+		}));
+		expect(found.width).toBeLessThanOrEqual(320);
+		expect(found.controls).toBeGreaterThanOrEqual(5);
+		expect(found.short).toEqual([]);
+		expect(found.boxes.filter((box) => box.overflow !== 'auto' || !box.reachable)).toEqual([]);
+		// The hashes are wider than the screen, so on the queue page at least the log scrolls.
+		if (path === './') expect(found.boxes.length).toBeGreaterThanOrEqual(1);
+	}
 });
