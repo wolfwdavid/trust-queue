@@ -1,10 +1,22 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import type { Decision, LogEntry } from '#lib/core/service.ts';
+	import type { Decision, LogEntry, QueueItem } from '#lib/core/service.ts';
 	import { service } from '#lib/ui/session.ts';
 	import { announce } from '#lib/ui/status.svelte.ts';
 
-	let queue = $state.raw(service.request({ op: 'queue' }));
+	const TYPES = ['signup', 'payment', 'message'] satisfies QueueItem['type'][];
+	const STATUSES = ['pending', 'approved', 'blocked', 'skipped'] satisfies QueueItem['status'][];
+
+	// The two filters; empty means all.
+	let type: QueueItem['type'] | '' = $state('');
+	let status: QueueItem['status'] | '' = $state('');
+
+	// The flagged events that match the filters, as the service lists them.
+	function readQueue() {
+		return service.request({ op: 'queue', ...(type ? { type } : {}), ...(status ? { status } : {}) });
+	}
+
+	let queue = $state.raw(readQueue());
 	let log = $state.raw(service.request({ op: 'log' }));
 	let reason = $state('');
 	// The tamper demonstration: an altered copy of the entries, held by this page only, and the
@@ -16,6 +28,9 @@
 	const entries = $derived(log.ok ? log.entries : []);
 	const shown = $derived(demo ? demo.entries : entries);
 	const current = $derived(items.find((item) => item.status === 'pending'));
+	const noneLeft = $derived(
+		type || status ? 'No pending items match the filters' : 'No items left to review'
+	);
 	const failure = $derived(!queue.ok ? queue.error.message : !log.ok ? log.error.message : '');
 
 	const KEYS: Record<string, Decision> = { a: 'approve', b: 'block', s: 'skip' };
@@ -45,7 +60,7 @@
 	// Reads the queue and the log from the service again. That ends the demonstration, and a
 	// verification result is never left beside a log it was not made for.
 	function reread() {
-		queue = service.request({ op: 'queue' });
+		queue = readQueue();
 		log = service.request({ op: 'log' });
 		demo = undefined;
 		verified = '';
@@ -69,7 +84,7 @@
 		await tick();
 		// Focus stays in the queue: on the heading of the next item, or of the empty state.
 		section?.querySelector('h3')?.focus();
-		return `${DONE[decision]} ${id}.${current ? ` Next: ${current.id}.` : ' No items left to review.'}`;
+		return `${DONE[decision]} ${id}.${current ? ` Next: ${current.id}.` : ` ${noneLeft}.`}`;
 	}
 
 	async function undo(id: string): Promise<string> {
@@ -181,6 +196,40 @@
 	<section role="group" aria-labelledby="queue-heading" bind:this={section} onkeydown={shortcut}>
 		<h2 id="queue-heading">Queue</h2>
 
+		<p class="row">
+			<label for="filter-type">Event type</label>
+			<select
+				id="filter-type"
+				value={type}
+				onchange={(event) => {
+					type = event.currentTarget.value as typeof type;
+					queue = readQueue();
+				}}
+			>
+				<option value="">All types</option>
+				{#each TYPES as name (name)}
+					<option>{name}</option>
+				{/each}
+			</select>
+			<label for="filter-status">Decision status</label>
+			<select
+				id="filter-status"
+				value={status}
+				onchange={(event) => {
+					status = event.currentTarget.value as typeof status;
+					queue = readQueue();
+				}}
+			>
+				<option value="">All statuses</option>
+				{#each STATUSES as name (name)}
+					<option>{name}</option>
+				{/each}
+			</select>
+		</p>
+		<p data-testid="match-count">
+			Showing {items.length} of {queue.ok ? queue.total : 0} flagged events.
+		</p>
+
 		{#if current}
 			<h3 tabindex="-1">Current item: {current.id}, {current.type}</h3>
 
@@ -239,7 +288,7 @@
 				<button type="button" onclick={() => inTurn(() => decide('skip'))}>Skip (S)</button>
 			</form>
 		{:else}
-			<h3 tabindex="-1">No items left to review</h3>
+			<h3 tabindex="-1">{noneLeft}</h3>
 		{/if}
 
 		<div class="scroll">
@@ -283,7 +332,7 @@
 		of the entry before it, so a change to any entry can be found by checking the chain.
 	</p>
 	<p>The log is held in memory and is lost when the page is reloaded. Export it to keep a copy.</p>
-	<p class="buttons">
+	<p class="row">
 		<button type="button" onclick={verify}>Verify log</button>
 		<button type="button" onclick={exportLog}>Export log as JSON</button>
 		<button type="button" onclick={tamper}>Tamper with an entry (demo)</button>
@@ -348,7 +397,7 @@
 	}
 
 	form,
-	.buttons {
+	.row {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;

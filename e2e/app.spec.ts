@@ -524,6 +524,112 @@ test('the log buttons are in order and outside the queue', async ({ page }) => {
 	await expect(page.getByText(NO_DECISIONS)).toBeVisible();
 });
 
+const matching = (shown: number, total: number) => `Showing ${shown} of ${total} flagged events.`;
+
+test('filter by event type', async ({ page }) => {
+	await ready(page);
+	const all = await rows(page, 'Flagged events');
+	const type = page.getByRole('combobox', { name: 'Event type' });
+	await expect(type.locator('option')).toHaveText(['All types', 'signup', 'payment', 'message']);
+	await expect(page.getByTestId('match-count')).toHaveText(matching(all.length, all.length));
+	// selectOption sets the value without focusing, so focus is put there first, as a visitor would.
+	await type.focus();
+	await type.selectOption('payment');
+	const payments = all.filter((row) => row[1] === 'payment');
+	expect(payments.length).toBeGreaterThan(0);
+	await expect(page.getByTestId('match-count')).toHaveText(matching(payments.length, all.length));
+	const shown = await rows(page, 'Flagged events');
+	expect(shown.map((row) => row.slice(0, 3))).toEqual(payments.map((row) => row.slice(0, 3)));
+	expect(shown[0][3]).toBe('pending (current)');
+	await expect(page.getByRole('heading', { name: /^Current item/ })).toHaveText(
+		`Current item: ${payments[0][0]}, payment`
+	);
+	// Choosing a filter is not announced and does not move focus.
+	await expect(page.getByRole('status')).toHaveText('');
+	await expect(type).toBeFocused();
+	await type.selectOption('All types');
+	await expect(page.getByTestId('match-count')).toHaveText(matching(all.length, all.length));
+	expect(await rows(page, 'Flagged events')).toEqual(all);
+});
+
+test('filter by decision status', async ({ page }) => {
+	await ready(page);
+	const all = await rows(page, 'Flagged events');
+	const [first, second] = all.map((row) => row[0]);
+	const status = page.getByRole('combobox', { name: 'Decision status' });
+	await expect(status.locator('option')).toHaveText([
+		'All statuses',
+		'pending',
+		'approved',
+		'blocked',
+		'skipped'
+	]);
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(logRows(page)).toHaveCount(1);
+	await page.keyboard.press('s');
+	await expect(logRows(page)).toHaveCount(2);
+
+	await status.selectOption('approved');
+	await expect(page.getByTestId('match-count')).toHaveText(matching(1, all.length));
+	expect((await rows(page, 'Flagged events')).map((row) => [row[0], row[3]])).toEqual([
+		[first, 'approved']
+	]);
+	await status.selectOption('skipped');
+	await expect(page.getByTestId('match-count')).toHaveText(matching(1, all.length));
+	expect((await rows(page, 'Flagged events')).map((row) => [row[0], row[3]])).toEqual([
+		[second, 'skipped']
+	]);
+	await status.selectOption('pending');
+	await expect(page.getByTestId('match-count')).toHaveText(matching(all.length - 2, all.length));
+	expect((await rows(page, 'Flagged events')).map((row) => row[0])).toEqual(
+		all.slice(2).map((row) => row[0])
+	);
+});
+
+test('both filters together, and nothing matching', async ({ page }) => {
+	await ready(page);
+	const total = (await rows(page, 'Flagged events')).length;
+	await page.getByRole('combobox', { name: 'Event type' }).selectOption('message');
+	await page.getByRole('combobox', { name: 'Decision status' }).selectOption('blocked');
+	await expect(page.getByTestId('match-count')).toHaveText(matching(0, total));
+	await expect(page.getByRole('table', { name: 'Flagged events' }).locator('tbody tr')).toHaveCount(0);
+	await expect(page.getByRole('heading', { level: 3 })).toHaveText(
+		'No pending items match the filters'
+	);
+	// With nothing current, a shortcut decides nothing.
+	await page.getByRole('heading', { level: 3 }).focus();
+	await page.keyboard.press('a');
+	await expect(page.getByText(NO_DECISIONS)).toBeVisible();
+});
+
+test('decisions act on the filtered queue', async ({ page }) => {
+	await ready(page);
+	const all = await rows(page, 'Flagged events');
+	const messages = all.filter((row) => row[1] === 'message').map((row) => row[0]);
+	// Otherwise the first message would be the current item with or without the filter.
+	expect(all[0][0]).not.toBe(messages[0]);
+	await page.getByRole('combobox', { name: 'Event type' }).selectOption('message');
+	await expect(page.getByRole('heading', { name: /^Current item/ })).toContainText(messages[0]);
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(logRows(page)).toHaveCount(1);
+	expect(await logCells(page)).toEqual([['1', messages[0], 'approve', '']]);
+	const heading = page.getByRole('heading', { name: /^Current item/ });
+	await expect(heading).toHaveText(`Current item: ${messages[1]}, message`);
+	await expect(heading).toBeFocused();
+	await expect(page.getByRole('status')).toContainText(`Next: ${messages[1]}.`);
+	await expect(page.getByTestId('match-count')).toHaveText(matching(messages.length, all.length));
+});
+
+test('choosing a filter option fires no shortcut', async ({ page }) => {
+	await ready(page);
+	await page.getByRole('combobox', { name: 'Decision status' }).focus();
+	for (const key of ['s', 'a', 'b']) await page.keyboard.press(key);
+	await expect(page.getByText(NO_DECISIONS)).toBeVisible();
+	await expect(page.getByRole('status')).toHaveText('');
+});
+
 async function readyRules(page: Page) {
 	await page.goto('./rules');
 	await page.locator('section[data-ready]').waitFor();

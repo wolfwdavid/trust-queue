@@ -470,3 +470,68 @@ describe('undo', () => {
 		expect(entries()).toHaveLength(1);
 	});
 });
+
+describe('queue filters', () => {
+	function filtered(service: ReturnType<typeof createService>, filter: object) {
+		const response = service.request({ op: 'queue', ...filter });
+		if (!response.ok) throw new Error(response.error.message);
+		return response;
+	}
+
+	it('counts every flagged event as the total when no filter is set', () => {
+		const { service, items } = fresh();
+		const response = filtered(service, {});
+		expect(response.total).toBe(response.items.length);
+		expect(response.items).toEqual(items());
+	});
+
+	it('filters by event type, keeps the order, and still gives the unfiltered total', () => {
+		const { service, items } = fresh();
+		const all = items();
+		let sum = 0;
+		for (const type of ['signup', 'payment', 'message'] as const) {
+			const response = filtered(service, { type });
+			expect(response.items.length).toBeGreaterThan(0);
+			expect(response.items).toEqual(all.filter((item) => item.type === type));
+			expect(response.total).toBe(all.length);
+			expect(JSON.stringify(response)).not.toMatch(/abusive|legitimate|label/);
+			sum += response.items.length;
+		}
+		expect(sum).toBe(all.length);
+		// Filtering changed nothing that is stored.
+		expect(items()).toEqual(all);
+	});
+
+	it('filters by decision status, alone and together with the type', async () => {
+		const { service, items, entries, ids } = fresh();
+		await service.request({ op: 'decide', eventId: ids[0], decision: 'approve' });
+		await service.request({ op: 'decide', eventId: ids[1], decision: 'block', reason: 'spam' });
+		const all = items();
+		const ofStatus = (status: string) => filtered(service, { status }).items.map((item) => item.id);
+		expect(ofStatus('approved')).toEqual([ids[0]]);
+		expect(ofStatus('blocked')).toEqual([ids[1]]);
+		expect(ofStatus('skipped')).toEqual([]);
+		expect(ofStatus('pending')).toEqual(ids.slice(2));
+		expect(filtered(service, { status: 'pending' }).total).toBe(all.length);
+
+		const type = all[0].type;
+		const other = (['signup', 'payment', 'message'] as const).find((name) => name !== type);
+		expect(filtered(service, { type, status: 'approved' }).items).toEqual([all[0]]);
+		expect(filtered(service, { type: other, status: 'approved' }).items).toEqual([]);
+		expect(filtered(service, { type, status: 'pending' }).items).toEqual(
+			all.filter((item) => item.type === type && item.status === 'pending')
+		);
+		expect(entries()).toHaveLength(2);
+	});
+
+	it.each([[{ type: 'refund' }], [{ status: 'done' }], [{ type: '' }], [{ extra: 1 }]])(
+		'rejects %j',
+		async (filter) => {
+			expect(code(await createService().request({ op: 'queue', ...filter }))).toBe('invalid_request');
+		}
+	);
+
+	it('adds no operation', () => {
+		expect(OPS).toEqual(['queue', 'decide', 'log', 'metrics', 'undo', 'verify']);
+	});
+});

@@ -180,7 +180,12 @@ export function createService(hash: (text: string) => Promise<string>) {
 				response = QueueResponseSchema.safeParse({
 					ok: true,
 					threshold: FLAG_THRESHOLD,
-					items: flagged()
+					total: flagged().length,
+					// A filter narrows the answer only: the stored queue and its order stay as they are.
+					items: flagged().filter(
+						(item) =>
+							(!data.type || item.type === data.type) && (!data.status || item.status === data.status)
+					)
 				});
 			}
 			return response.success ? response.data : INTERNAL;

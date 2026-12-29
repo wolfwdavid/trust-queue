@@ -92,7 +92,12 @@ export type LogEntry = z.infer<typeof LogEntrySchema>;
 export const OPS = ['queue', 'decide', 'log', 'metrics', 'undo', 'verify'] as const;
 
 export const RequestSchema = z.discriminatedUnion('op', [
-	z.strictObject({ op: z.literal(OPS[0]) }),
+	// Both filters are optional; without them the whole queue is returned.
+	z.strictObject({
+		op: z.literal(OPS[0]),
+		type: z.enum(EVENT_TYPES).optional(),
+		status: z.enum(STATUSES).optional()
+	}),
 	z.strictObject({
 		op: z.literal(OPS[1]),
 		eventId: z.string(),
@@ -143,6 +148,8 @@ export type LogResponse = z.infer<typeof LogResponseSchema>;
 export const QueueResponseSchema = z.strictObject({
 	ok: z.literal(true),
 	threshold: z.number(),
+	// The number of flagged events before any filter.
+	total: z.int().nonnegative(),
 	items: z.array(QueueItemSchema)
 });
 export type QueueResponse = z.infer<typeof QueueResponseSchema>;
