@@ -28,10 +28,19 @@
 		if (failure) void announce(failure);
 	});
 
-	async function decide(decision: Decision) {
+	// One write at a time: each step starts after the one before it has finished, so a fast run
+	// of key presses acts on one item each. A step returns what to announce.
+	let last = Promise.resolve();
+	function inTurn(step: () => Promise<string | undefined>) {
+		last = last.then(step).then((text) => {
+			if (text) void announce(text);
+		});
+	}
+
+	async function decide(decision: Decision): Promise<string | undefined> {
 		if (!current) return;
 		const id = current.id;
-		const response = service.request({
+		const response = await service.request({
 			op: 'decide',
 			eventId: id,
 			decision,
@@ -39,8 +48,7 @@
 		});
 		if (!response.ok) {
 			if (response.error.code === 'reason_required') reasonInput?.focus();
-			await announce(response.error.message);
-			return;
+			return response.error.message;
 		}
 		queue = service.request({ op: 'queue' });
 		log = service.request({ op: 'log' });
@@ -48,9 +56,7 @@
 		await tick();
 		// Focus stays in the queue: on the heading of the next item, or of the empty state.
 		section?.querySelector('h3')?.focus();
-		await announce(
-			`${DONE[decision]} ${id}.${current ? ` Next: ${current.id}.` : ' No items left to review.'}`
-		);
+		return `${DONE[decision]} ${id}.${current ? ` Next: ${current.id}.` : ' No items left to review.'}`;
 	}
 
 	// On the queue itself, not the window: a key pressed with focus elsewhere does nothing.
@@ -69,7 +75,7 @@
 			return;
 		}
 		event.preventDefault();
-		void decide(decision);
+		inTurn(() => decide(decision));
 	}
 </script>
 
@@ -145,7 +151,7 @@
 			<form
 				onsubmit={(event) => {
 					event.preventDefault();
-					void decide('block');
+					inTurn(() => decide('block'));
 				}}
 			>
 				<label for="reason">Reason for a block</label>
@@ -157,9 +163,9 @@
 					bind:value={reason}
 					bind:this={reasonInput}
 				/>
-				<button type="button" onclick={() => decide('approve')}>Approve (A)</button>
+				<button type="button" onclick={() => inTurn(() => decide('approve'))}>Approve (A)</button>
 				<button type="submit">Block (B)</button>
-				<button type="button" onclick={() => decide('skip')}>Skip (S)</button>
+				<button type="button" onclick={() => inTurn(() => decide('skip'))}>Skip (S)</button>
 			</form>
 		{:else}
 			<h3 tabindex="-1">No items left to review</h3>

@@ -34,14 +34,37 @@ async function ready(page: Page) {
 	await page.locator('section[data-ready]').waitFor();
 }
 
-// Body rows of a table found by its caption, as lists of cell texts.
+// Body rows of a table found by its caption, as lists of cell texts. A button inside a cell is
+// a control, not part of the cell's value, so its text is left out.
 async function rows(page: Page, caption: string): Promise<string[][]> {
 	return page
 		.getByRole('table', { name: caption })
 		.locator('tbody tr')
 		.evaluateAll((trs) =>
-			trs.map((tr) => [...tr.querySelectorAll('th, td')].map((cell) => (cell.textContent ?? '').trim()))
+			trs.map((tr) =>
+				[...tr.querySelectorAll('th, td')].map((cell) =>
+					[...cell.childNodes]
+						.filter((node) => node.nodeName !== 'BUTTON')
+						.map((node) => node.textContent ?? '')
+						.join('')
+						.trim()
+				)
+			)
 		);
+}
+
+const HASH = /^[0-9a-f]{64}$/;
+
+// The first four cells of each log row, after checking that the rest are the undone sequence
+// number (empty here) and two hashes.
+async function logCells(page: Page): Promise<string[][]> {
+	const all = await rows(page, 'Decision log');
+	for (const row of all) {
+		expect(row).toHaveLength(7);
+		expect(row[5]).toMatch(HASH);
+		expect(row[6]).toMatch(HASH);
+	}
+	return all.map((row) => row.slice(0, 4));
 }
 
 function integer(text: string): number {
@@ -143,7 +166,7 @@ test('approve from the keyboard', async ({ page }) => {
 	await focusQueue(page);
 	await page.keyboard.press('a');
 	await expect(logRows(page)).toHaveCount(1);
-	expect(await rows(page, 'Decision log')).toEqual([['1', first, 'approve', '']]);
+	expect(await logCells(page)).toEqual([['1', first, 'approve', '']]);
 	const status = page.getByRole('status');
 	await expect(status).toContainText(`Approved ${first}.`);
 	await expect(status).toContainText(`Next: ${second}.`);
@@ -178,7 +201,7 @@ test('typing a reason fires no shortcut, Enter blocks', async ({ page }) => {
 	await expect(page.getByText(NO_DECISIONS)).toBeVisible();
 	await page.keyboard.press('Enter');
 	await expect(logRows(page)).toHaveCount(1);
-	expect(await rows(page, 'Decision log')).toEqual([['1', first, 'block', 'abs test']]);
+	expect(await logCells(page)).toEqual([['1', first, 'block', 'abs test']]);
 	await expect(page.getByRole('status')).toContainText(`Blocked ${first}.`);
 	await expect(box).toHaveValue('');
 });
@@ -188,12 +211,12 @@ test('buttons work and skip is logged', async ({ page }) => {
 	const [first, second] = (await rows(page, 'Flagged events')).map((row) => row[0]);
 	await page.getByRole('button', { name: 'Skip (S)' }).click();
 	await expect(logRows(page)).toHaveCount(1);
-	expect(await rows(page, 'Decision log')).toEqual([['1', first, 'skip', '']]);
+	expect(await logCells(page)).toEqual([['1', first, 'skip', '']]);
 	// A click moves focus off the button; it must land on the next item, not be lost.
 	await expect(page.getByRole('heading', { name: /^Current item/ })).toBeFocused();
 	await page.getByRole('button', { name: 'Approve (A)' }).click();
 	await expect(logRows(page)).toHaveCount(2);
-	expect(await rows(page, 'Decision log')).toEqual([
+	expect(await logCells(page)).toEqual([
 		['1', first, 'skip', ''],
 		['2', second, 'approve', '']
 	]);
@@ -246,6 +269,259 @@ test('working through the whole queue', async ({ page }) => {
 	await expect(page.getByRole('status')).toContainText('No items left to review.');
 	await page.keyboard.press('a');
 	await expect(logRows(page)).toHaveCount(n);
+});
+
+const NOTICE =
+	'The log is held in memory and is lost when the page is reloaded. Export it to keep a copy.';
+const intact = (count: number) => `Log verified: all ${count} entries are intact.`;
+
+// An approve, a block with a reason and a skip, from the keyboard.
+async function threeDecisions(page: Page) {
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(logRows(page)).toHaveCount(1);
+	await page.getByRole('textbox', { name: 'Reason for a block' }).fill('card testing');
+	await page.keyboard.press('Enter');
+	await expect(logRows(page)).toHaveCount(2);
+	await expect(page.getByRole('heading', { name: /^Current item/ })).toBeFocused();
+	await page.keyboard.press('s');
+	await expect(logRows(page)).toHaveCount(3);
+}
+
+function logButton(page: Page, name: string) {
+	return page.getByRole('button', { name, exact: true });
+}
+
+test('each entry shows its hash and the previous hash', async ({ page }) => {
+	await ready(page);
+	await threeDecisions(page);
+	await expect(page.getByRole('table', { name: 'Decision log' }).locator('thead th')).toHaveText([
+		'Sequence',
+		'Event',
+		'Decision',
+		'Reason',
+		'Undoes',
+		'Previous hash',
+		'Hash'
+	]);
+	const log = await rows(page, 'Decision log');
+	expect(log.map((row) => row[2])).toEqual(['approve', 'block', 'skip']);
+	expect(log[0][5]).toBe('0'.repeat(64));
+	for (const [index, row] of log.entries()) {
+		expect(row[4]).toBe('');
+		expect(row[5]).toMatch(HASH);
+		expect(row[6]).toMatch(HASH);
+		if (index > 0) expect(row[5]).toBe(log[index - 1][6]);
+	}
+	expect(new Set(log.map((row) => row[6])).size).toBe(3);
+});
+
+test('verify reports an intact log', async ({ page }) => {
+	await ready(page);
+	await logButton(page, 'Verify log').click();
+	await expect(page.getByTestId('verify-result')).toHaveText(intact(0));
+	await expect(page.getByRole('status')).toHaveText(intact(0));
+	await threeDecisions(page);
+	// A decision changes the log shown, so the earlier result is gone.
+	await expect(page.getByTestId('verify-result')).toHaveCount(0);
+	await logButton(page, 'Verify log').click();
+	await expect(page.getByTestId('verify-result')).toHaveText(intact(3));
+	await expect(page.getByRole('status')).toHaveText(intact(3));
+});
+
+test('the tamper demo makes verification fail, and reset restores it', async ({ page }) => {
+	await ready(page);
+	const status = page.getByRole('status');
+	await logButton(page, 'Tamper with an entry (demo)').click();
+	await expect(status).toHaveText('There is no entry to alter yet. Decide an item first.');
+	await expect(page.getByText(NO_DECISIONS)).toBeVisible();
+
+	await threeDecisions(page);
+	const before = await rows(page, 'Decision log');
+	const demo = page.getByText(
+		'Demo: entry 2 below was altered on this page. The log kept by the service is unchanged.'
+	);
+	await expect(demo).toHaveCount(0);
+	await logButton(page, 'Tamper with an entry (demo)').click();
+	await expect(status).toHaveText(
+		'Demo: entry 2 was altered on this page only. Verify the log to see the check fail.'
+	);
+	await expect(demo).toBeVisible();
+	const altered = await rows(page, 'Decision log');
+	expect(altered[1][3]).toBe('card testing (altered)');
+	// Only that one reason differs: the hashes are as they were.
+	expect(altered.map((row, index) => (index === 1 ? [...row.slice(0, 3), ...row.slice(4)] : row))).toEqual(
+		before.map((row, index) => (index === 1 ? [...row.slice(0, 3), ...row.slice(4)] : row))
+	);
+
+	await logButton(page, 'Verify log').click();
+	const failed = 'Verification failed: entry 2 is the first that does not match.';
+	await expect(page.getByTestId('verify-result')).toHaveText(failed);
+	await expect(status).toHaveText(failed);
+
+	await logButton(page, 'Reset the demo').click();
+	await expect(status).toHaveText('Demo reset. The log shown is the one kept by the service.');
+	await expect(demo).toHaveCount(0);
+	await expect(page.getByTestId('verify-result')).toHaveCount(0);
+	expect(await rows(page, 'Decision log')).toEqual(before);
+	await logButton(page, 'Verify log').click();
+	await expect(page.getByTestId('verify-result')).toHaveText(intact(3));
+});
+
+test('a new decision ends the tamper demo', async ({ page }) => {
+	await ready(page);
+	await threeDecisions(page);
+	await logButton(page, 'Tamper with an entry (demo)').click();
+	await expect(page.getByText(/^Demo: entry 2 below was altered/)).toBeVisible();
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(logRows(page)).toHaveCount(4);
+	await expect(page.getByText(/^Demo: entry/)).toHaveCount(0);
+	expect((await rows(page, 'Decision log'))[1][3]).toBe('card testing');
+	await logButton(page, 'Verify log').click();
+	await expect(page.getByTestId('verify-result')).toHaveText(intact(4));
+});
+
+test('undo adds an entry and returns the item to the queue', async ({ page }) => {
+	await ready(page);
+	const [first, second] = (await rows(page, 'Flagged events')).map((row) => row[0]);
+	// Nothing is decided yet, so there is nothing to undo.
+	await expect(page.getByRole('button', { name: /^Undo / })).toHaveCount(0);
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(logRows(page)).toHaveCount(1);
+	const original = (await rows(page, 'Decision log'))[0];
+	await expect(page.getByRole('button', { name: /^Undo / })).toHaveCount(1);
+	const undo = page.getByRole('button', { name: `Undo ${first}`, exact: true });
+	await expect(undo).toHaveText('Undo');
+	await undo.click();
+
+	await expect(logRows(page)).toHaveCount(2);
+	const log = await rows(page, 'Decision log');
+	expect(log[0]).toEqual(original);
+	expect(log[1].slice(0, 5)).toEqual(['2', first, 'undo', '', '1']);
+	expect(log[1][5]).toBe(original[6]);
+	const queue = await rows(page, 'Flagged events');
+	expect(queue[0]).toEqual([first, queue[0][1], queue[0][2], 'pending (current)']);
+	expect(queue[1][0]).toBe(second);
+	expect(queue[1][3]).toBe('pending');
+	const heading = page.getByRole('heading', { name: /^Current item/ });
+	await expect(heading).toContainText(first);
+	await expect(heading).toBeFocused();
+	await expect(page.getByRole('status')).toHaveText(
+		`Undid the decision on ${first}. It is pending again.`
+	);
+	await expect(page.getByRole('button', { name: /^Undo / })).toHaveCount(0);
+	await logButton(page, 'Verify log').click();
+	await expect(page.getByTestId('verify-result')).toHaveText(intact(2));
+
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(logRows(page)).toHaveCount(3);
+	expect((await rows(page, 'Decision log'))[2].slice(0, 5)).toEqual(['3', first, 'approve', '', '']);
+	expect((await rows(page, 'Flagged events'))[0][3]).toBe('approved');
+});
+
+test('export downloads the log as JSON', async ({ page }) => {
+	await ready(page);
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(logRows(page)).toHaveCount(1);
+	await page.getByRole('textbox', { name: 'Reason for a block' }).fill('card testing');
+	await page.keyboard.press('Enter');
+	await expect(logRows(page)).toHaveCount(2);
+	const table = await rows(page, 'Decision log');
+
+	// The second export is made while the altered copy is on screen: the file must not hold it.
+	for (const tampered of [false, true]) {
+		if (tampered) {
+			await logButton(page, 'Tamper with an entry (demo)').click();
+			await expect(page.getByText(/^Demo: entry 1 below was altered/)).toBeVisible();
+			expect((await rows(page, 'Decision log'))[0][3]).toBe('(altered)');
+		}
+		const [download] = await Promise.all([
+			page.waitForEvent('download'),
+			logButton(page, 'Export log as JSON').click()
+		]);
+		expect(download.suggestedFilename()).toBe('trust-queue-log.json');
+		const text = readFileSync(await download.path(), 'utf8');
+		expect(text).toContain('\n\t');
+		const file = JSON.parse(text) as { entries: Record<string, unknown>[] };
+		expect(Object.keys(file)).toEqual(['entries']);
+		expect(
+			file.entries.map((entry) => [
+				String(entry.seq),
+				entry.eventId,
+				entry.decision,
+				entry.reason,
+				entry.undoes === undefined ? '' : String(entry.undoes),
+				entry.prevHash,
+				entry.hash
+			])
+		).toEqual(table);
+		await expect(page.getByRole('status')).toHaveText('Exported 2 entries.');
+	}
+});
+
+test('the page says the log is lost on reload', async ({ page }) => {
+	await ready(page);
+	await expect(page.getByText(NOTICE)).toBeVisible();
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(logRows(page)).toHaveCount(1);
+	await page.reload();
+	await page.locator('section[data-ready]').waitFor();
+	await expect(page.getByText(NO_DECISIONS)).toBeVisible();
+	expect((await rows(page, 'Flagged events'))[0][3]).toContain('pending');
+});
+
+test('every outcome goes through the one status region', async ({ page }) => {
+	await ready(page);
+	const status = page.getByRole('status');
+	const first = (await rows(page, 'Flagged events'))[0][0];
+	await focusQueue(page);
+	await page.keyboard.press('a');
+	await expect(status).toContainText(`Approved ${first}.`);
+	const steps: [() => Promise<unknown>, RegExp][] = [
+		[() => page.getByRole('button', { name: `Undo ${first}`, exact: true }).click(), /^Undid /],
+		[() => page.keyboard.press('s'), /^Skipped /],
+		[() => logButton(page, 'Verify log').click(), /^Log verified/],
+		[() => logButton(page, 'Tamper with an entry (demo)').click(), /^Demo: entry 2 was altered/],
+		[() => logButton(page, 'Verify log').click(), /^Verification failed: entry 2 /],
+		[() => logButton(page, 'Reset the demo').click(), /^Demo reset/]
+	];
+	for (const [act, text] of steps) {
+		await act();
+		await expect(status).toHaveText(text);
+		await expect(status).toHaveCount(1);
+	}
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		logButton(page, 'Export log as JSON').click()
+	]);
+	expect(download.suggestedFilename()).toBe('trust-queue-log.json');
+	await expect(status).toHaveText('Exported 3 entries.');
+	await expect(status).toHaveCount(1);
+	expect(await page.locator('main [aria-live], main [role="alert"], main output').count()).toBe(0);
+});
+
+test('the log buttons are in order and outside the queue', async ({ page }) => {
+	await ready(page);
+	const names = [
+		'Verify log',
+		'Export log as JSON',
+		'Tamper with an entry (demo)',
+		'Reset the demo'
+	];
+	expect(
+		await page
+			.locator('main button')
+			.evaluateAll((all) => all.filter((b) => !b.closest('section')).map((b) => b.textContent?.trim()))
+	).toEqual(names);
+	// A shortcut key pressed on one of them decides nothing.
+	await logButton(page, 'Verify log').focus();
+	for (const key of ['a', 'b', 's']) await page.keyboard.press(key);
+	await expect(page.getByText(NO_DECISIONS)).toBeVisible();
 });
 
 async function readyRules(page: Page) {

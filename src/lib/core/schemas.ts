@@ -68,8 +68,28 @@ export const QueueItemSchema = z.strictObject({
 });
 export type QueueItem = z.infer<typeof QueueItemSchema>;
 
+// A log entry is a decision or the undoing of one.
+export const ENTRY_KINDS = [...DECISIONS, 'undo'] as const;
+
+const hash = z.string().regex(/^[0-9a-f]{64}$/);
+// The previous hash of the first entry.
+export const GENESIS_HASH = '0'.repeat(64);
+
+// Each entry carries the hash of the one before it, so a change anywhere breaks the chain.
+export const LogEntrySchema = z.strictObject({
+	seq: z.int().positive(),
+	eventId: z.string(),
+	decision: z.enum(ENTRY_KINDS),
+	reason: z.string(),
+	// Only on an undo entry: the sequence number of the decision it undoes.
+	undoes: z.int().positive().optional(),
+	prevHash: hash,
+	hash
+});
+export type LogEntry = z.infer<typeof LogEntrySchema>;
+
 // Every operation the service has. There is none that edits or removes a log entry.
-export const OPS = ['queue', 'decide', 'log', 'metrics'] as const;
+export const OPS = ['queue', 'decide', 'log', 'metrics', 'undo', 'verify'] as const;
 
 export const RequestSchema = z.discriminatedUnion('op', [
 	z.strictObject({ op: z.literal(OPS[0]) }),
@@ -80,26 +100,39 @@ export const RequestSchema = z.discriminatedUnion('op', [
 		reason: z.string().max(200).optional()
 	}),
 	z.strictObject({ op: z.literal(OPS[2]) }),
-	z.strictObject({ op: z.literal(OPS[3]) })
+	z.strictObject({ op: z.literal(OPS[3]) }),
+	z.strictObject({ op: z.literal(OPS[4]), eventId: z.string() }),
+	z.strictObject({ op: z.literal(OPS[5]), entries: z.array(LogEntrySchema) })
 ]);
 export type Request = z.infer<typeof RequestSchema>;
 
-export const LogEntrySchema = z.strictObject({
-	seq: z.int().positive(),
-	eventId: z.string(),
-	decision: z.enum(DECISIONS),
-	reason: z.string()
-});
-export type LogEntry = z.infer<typeof LogEntrySchema>;
-
 export const ErrorSchema = z.strictObject({
-	code: z.enum(['invalid_request', 'unknown_event', 'already_decided', 'reason_required', 'internal']),
+	code: z.enum([
+		'invalid_request',
+		'unknown_event',
+		'already_decided',
+		'reason_required',
+		'not_decided',
+		'internal'
+	]),
 	message: z.string()
 });
 export type ServiceError = z.infer<typeof ErrorSchema>;
 
 export const DecideResponseSchema = z.strictObject({ ok: z.literal(true), entry: LogEntrySchema });
 export type DecideResponse = z.infer<typeof DecideResponseSchema>;
+
+export const UndoResponseSchema = DecideResponseSchema;
+export type UndoResponse = DecideResponse;
+
+export const VerifyResponseSchema = z.strictObject({
+	ok: z.literal(true),
+	intact: z.boolean(),
+	count: z.int().nonnegative(),
+	// Only when not intact: the position, from 1, of the first entry that fails.
+	firstBad: z.int().positive().optional()
+});
+export type VerifyResponse = z.infer<typeof VerifyResponseSchema>;
 
 export const LogResponseSchema = z.strictObject({
 	ok: z.literal(true),
