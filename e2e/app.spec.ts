@@ -186,6 +186,8 @@ test('buttons work and skip is logged', async ({ page }) => {
 	await page.getByRole('button', { name: 'Skip (S)' }).click();
 	await expect(logRows(page)).toHaveCount(1);
 	expect(await rows(page, 'Decision log')).toEqual([['1', first, 'skip', '']]);
+	// A click moves focus off the button; it must land on the next item, not be lost.
+	await expect(page.getByRole('heading', { name: /^Current item/ })).toBeFocused();
 	await page.getByRole('button', { name: 'Approve (A)' }).click();
 	await expect(logRows(page)).toHaveCount(2);
 	expect(await rows(page, 'Decision log')).toEqual([
@@ -195,6 +197,7 @@ test('buttons work and skip is logged', async ({ page }) => {
 	await page.getByRole('button', { name: 'Block (B)' }).click();
 	await expect(page.getByRole('status')).toContainText(REFUSAL);
 	await expect(logRows(page)).toHaveCount(2);
+	await expect(page.getByRole('textbox', { name: 'Reason for a block' })).toBeFocused();
 });
 
 test('keyboard only, visible focus', async ({ page }) => {
