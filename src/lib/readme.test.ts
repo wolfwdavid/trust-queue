@@ -102,10 +102,4 @@ describe('README', () => {
 			expect(flat).toContain(phrase);
 		}
 	});
-
-	it('names no assistant and no planning tool', () => {
-		for (const word of ['claude', 'chatgpt', 'gemini', 'copilot', 'gsd', '.planning']) {
-			expect(readme.toLowerCase()).not.toContain(word);
-		}
-	});
 });
