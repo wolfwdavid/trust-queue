@@ -1,15 +1,20 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import type { Decision } from '#lib/core/service.ts';
+	import type { Decision, LogEntry } from '#lib/core/service.ts';
 	import { service } from '#lib/ui/session.ts';
 	import { announce } from '#lib/ui/status.svelte.ts';
 
 	let queue = $state.raw(service.request({ op: 'queue' }));
 	let log = $state.raw(service.request({ op: 'log' }));
 	let reason = $state('');
+	// The tamper demonstration: an altered copy of the entries, held by this page only, and the
+	// number of the entry altered. The service has no operation that could alter its own log.
+	let demo: { seq: number; entries: LogEntry[] } | undefined = $state.raw();
+	let verified = $state('');
 
 	const items = $derived(queue.ok ? queue.items : []);
 	const entries = $derived(log.ok ? log.entries : []);
+	const shown = $derived(demo ? demo.entries : entries);
 	const current = $derived(items.find((item) => item.status === 'pending'));
 	const failure = $derived(!queue.ok ? queue.error.message : !log.ok ? log.error.message : '');
 
@@ -37,6 +42,15 @@
 		});
 	}
 
+	// Reads the queue and the log from the service again. That ends the demonstration, and a
+	// verification result is never left beside a log it was not made for.
+	function reread() {
+		queue = service.request({ op: 'queue' });
+		log = service.request({ op: 'log' });
+		demo = undefined;
+		verified = '';
+	}
+
 	async function decide(decision: Decision): Promise<string | undefined> {
 		if (!current) return;
 		const id = current.id;
@@ -50,13 +64,70 @@
 			if (response.error.code === 'reason_required') reasonInput?.focus();
 			return response.error.message;
 		}
-		queue = service.request({ op: 'queue' });
-		log = service.request({ op: 'log' });
+		reread();
 		reason = '';
 		await tick();
 		// Focus stays in the queue: on the heading of the next item, or of the empty state.
 		section?.querySelector('h3')?.focus();
 		return `${DONE[decision]} ${id}.${current ? ` Next: ${current.id}.` : ' No items left to review.'}`;
+	}
+
+	async function undo(id: string): Promise<string> {
+		const response = await service.request({ op: 'undo', eventId: id });
+		if (!response.ok) return response.error.message;
+		reread();
+		await tick();
+		section?.querySelector('h3')?.focus();
+		return `Undid the decision on ${id}. It is pending again.`;
+	}
+
+	// Verifies the entries on screen, so an altered copy fails.
+	async function verify() {
+		const response = await service.request({ op: 'verify', entries: shown });
+		verified = !response.ok
+			? response.error.message
+			: response.intact
+				? `Log verified: all ${response.count} entries are intact.`
+				: `Verification failed: entry ${response.firstBad} is the first that does not match.`;
+		await announce(verified);
+	}
+
+	// Alters the reason of the middle entry in a copy. Its hashes are left as they were.
+	function tamper() {
+		if (entries.length === 0) {
+			return announce('There is no entry to alter yet. Decide an item first.');
+		}
+		const seq = Math.ceil(entries.length / 2);
+		demo = {
+			seq,
+			entries: entries.map((entry) =>
+				entry.seq === seq ? { ...entry, reason: `${entry.reason} (altered)` } : entry
+			)
+		};
+		verified = '';
+		return announce(
+			`Demo: entry ${seq} was altered on this page only. Verify the log to see the check fail.`
+		);
+	}
+
+	function reset() {
+		reread();
+		return announce('Demo reset. The log shown is the one kept by the service.');
+	}
+
+	// Always the service's log, never the altered copy.
+	function exportLog() {
+		const response = service.request({ op: 'log' });
+		if (!response.ok) return announce(response.error.message);
+		const file = new Blob([JSON.stringify({ entries: response.entries }, null, '	')], {
+			type: 'application/json'
+		});
+		const link = document.createElement('a');
+		link.href = URL.createObjectURL(file);
+		link.download = 'trust-queue-log.json';
+		link.click();
+		URL.revokeObjectURL(link.href);
+		return announce(`Exported ${response.entries.length} entries.`);
 	}
 
 	// On the queue itself, not the window: a key pressed with focus elsewhere does nothing.
@@ -188,7 +259,16 @@
 							<th scope="row">{item.id}</th>
 							<td>{item.type}</td>
 							<td>{item.score}</td>
-							<td>{item.status}{item.id === current?.id ? ' (current)' : ''}</td>
+							<td>
+								{item.status}{item.id === current?.id ? ' (current)' : ''}
+								{#if item.status !== 'pending'}
+									<button
+										type="button"
+										aria-label="Undo {item.id}"
+										onclick={() => inTurn(() => undo(item.id))}>Undo</button
+									>
+								{/if}
+							</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -197,8 +277,27 @@
 	</section>
 
 	<h2>Decision log</h2>
-	<p>Every decision is added to the end of this log. Entries are not edited or removed.</p>
-	{#if entries.length === 0}
+	<p>
+		Every decision is added to the end of this log. Entries are not edited or removed: undoing a
+		decision adds a new entry. Each entry carries a SHA-256 hash of its own content and of the hash
+		of the entry before it, so a change to any entry can be found by checking the chain.
+	</p>
+	<p>The log is held in memory and is lost when the page is reloaded. Export it to keep a copy.</p>
+	<p class="buttons">
+		<button type="button" onclick={verify}>Verify log</button>
+		<button type="button" onclick={exportLog}>Export log as JSON</button>
+		<button type="button" onclick={tamper}>Tamper with an entry (demo)</button>
+		<button type="button" onclick={reset}>Reset the demo</button>
+	</p>
+	{#if verified}
+		<p data-testid="verify-result">{verified}</p>
+	{/if}
+	{#if demo}
+		<p>
+			Demo: entry {demo.seq} below was altered on this page. The log kept by the service is unchanged.
+		</p>
+	{/if}
+	{#if shown.length === 0}
 		<p>No decisions yet.</p>
 	{:else}
 		<div class="scroll">
@@ -210,15 +309,21 @@
 						<th scope="col">Event</th>
 						<th scope="col">Decision</th>
 						<th scope="col">Reason</th>
+						<th scope="col">Undoes</th>
+						<th scope="col">Previous hash</th>
+						<th scope="col">Hash</th>
 					</tr>
 				</thead>
 				<tbody>
-					{#each entries as entry (entry.seq)}
+					{#each shown as entry (entry.seq)}
 						<tr>
 							<th scope="row">{entry.seq}</th>
 							<td>{entry.eventId}</td>
 							<td>{entry.decision}</td>
 							<td>{entry.reason}</td>
+							<td>{entry.undoes ?? ''}</td>
+							<td><code>{entry.prevHash}</code></td>
+							<td><code>{entry.hash}</code></td>
 						</tr>
 					{/each}
 				</tbody>
@@ -242,7 +347,8 @@
 		margin: 0;
 	}
 
-	form {
+	form,
+	.buttons {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;

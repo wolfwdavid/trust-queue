@@ -44,7 +44,7 @@ async function rows(page: Page, caption: string): Promise<string[][]> {
 			trs.map((tr) =>
 				[...tr.querySelectorAll('th, td')].map((cell) =>
 					[...cell.childNodes]
-						.filter((node) => node.nodeName !== 'BUTTON')
+						.filter((node) => node.nodeName !== 'BUTTON' && node.nodeType !== Node.COMMENT_NODE)
 						.map((node) => node.textContent ?? '')
 						.join('')
 						.trim()
